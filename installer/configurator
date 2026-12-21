@@ -188,7 +188,6 @@ label_of() {
 abort() {
   echo
   oops "✗ ${1:-Installation aborted}"
-  hint "Run 'ashlaros-configurator' to start again."
   exit 1
 }
 
@@ -257,11 +256,54 @@ locale_keymap_form() {
         --placeholder "type to filter" --value "${keymap:-us}") || abort
   fi
 
-  # loadkeys only works on a virtual console, not in a terminal emulator
-  [[ $(tty 2>/dev/null) == /dev/tty[0-9]* ]] && loadkeys "$keymap" 2>/dev/null
+  apply_keymap
 
   timezone=$(timedatectl show --property=Timezone --value 2>/dev/null)
   [[ -n $timezone ]] || timezone="UTC"
+}
+
+# Type the rest of this form on the chosen keymap. The next screen asks for
+# the password that is also the disk passphrase, and the boot prompt reads
+# it on the console keymap: typed on any other layout it is a different
+# string, and the disk does not open.
+#
+# So in the live session sway gets the layout matching the CONSOLE keymap,
+# not xkb_layout. They differ where it matters: `cz` is qwertz to XKB and
+# its console keymap is qwerty.
+apply_keymap() {
+  if [[ $(tty 2>/dev/null) == /dev/tty[0-9]* ]]; then
+    # loadkeys only works on a virtual console, not in a terminal emulator
+    loadkeys "$keymap" 2>/dev/null && return 0
+  elif [[ -n ${SWAYSOCK:-} ]]; then
+    local layout variant
+    IFS=$'\t' read -r layout variant < <(xkb_for_console_keymap "$keymap")
+    # The variant is cleared first: one left from an earlier pass through
+    # this form may not exist in the new layout.
+    swaymsg -q 'input type:keyboard xkb_variant ""' 2>/dev/null &&
+      swaymsg -q "input type:keyboard xkb_layout \"${layout:-$xkb_layout}\"" 2>/dev/null &&
+      { [[ -z $variant ]] || swaymsg -q "input type:keyboard xkb_variant \"$variant\"" 2>/dev/null; } &&
+      return 0
+  fi
+
+  # Not silent: the user has to know before typing a passphrase blind
+  echo
+  warn "! Could not switch this session to the $keymap keyboard."
+  warn "  Pick a password that is typed the same on a US keyboard, or the"
+  warn "  disk will not unlock at boot."
+  gum confirm --affirmative "Continue" --negative "Quit" "" || abort
+}
+
+# "layout<TAB>variant" for a console keymap, from the same table as
+# console_keymap_for; empty when it is not listed. A pair like `ru,us` is
+# a keymap that toggles, and of the two only us can type a username.
+xkb_for_console_keymap() {
+  awk -v want="$1" '
+    !/^#/ && NF >= 4 && $1 == want {
+      layout = $2; variant = $4 == "-" ? "" : $4
+      if (layout ~ /,us$/) { layout = "us"; variant = "" }
+      print layout "\t" variant; exit
+    }
+  ' /usr/share/systemd/kbd-model-map 2>/dev/null
 }
 
 # The XKB layouts sway can load: xkeyboard-config's own registry, plus the

@@ -52,9 +52,10 @@ driver then creates `/proc/acpi/button/lid/LID0/state`, which is the file
 
 **Keyboard layouts.** QMP sends key *positions*, not characters, so what
 arrives depends on the keymap the guest has loaded. The live ISO is
-US-positioned; an installed system runs whatever the installer configured,
-`de` by default. That is why there are two tables in `qmp.py` and why
-`run.sh` has both `run` (live) and `de` (installed). Get it wrong and
+US-positioned until the installer's keyboard screen is answered; after
+that, and on the installed system, it is the layout chosen there, `de` by
+default. That is why there are two tables in `qmp.py` and why `run.sh` has
+both `run` (before) and `de` (after). Get it wrong and
 `swaymsg -t get_inputs` arrives as `swazmsg ßt get?inputs` — which is
 itself how the keymap bug in #14 was first confirmed.
 

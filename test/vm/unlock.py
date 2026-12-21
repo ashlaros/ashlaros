@@ -11,17 +11,16 @@ than matching text: any non-black, non-menu screen at this point in the
 boot is the passphrase prompt, and typing into a screen that is already
 past it costs nothing - the characters land on a tty nobody reads.
 
-Keyboard layout is the *installer's* default here, not the installed
-system's: the initramfs asks before vconsole is configured.
+Typed on the installed system's keymap, `de`: sd-vconsole sets it in the
+initramfs. install.py typed the same keys into the installer, so a layout
+that differed between the two fails here.
 """
 
 import sys
 import time
 
 sys.path.insert(0, "/vm")
-from qmp import Qmp
-
-PASSWORD = "correcthorse"
+from qmp import PASSWORD, Qmp
 
 
 def darkness(raw):
@@ -48,7 +47,7 @@ def main():
         # black screen is the gap between the loader and the initramfs
         if dark < 0.999:
             q.shot("unlock-prompt")
-            q.type(PASSWORD)
+            q.type_de(PASSWORD)
             q.key("ret")
             print("typed the passphrase", flush=True)
             return 0
@@ -66,7 +65,7 @@ def main():
     # splash is gone (#106), but the distinction is still worth keeping:
     # any boot that waits on a secret without showing it looks identical
     # to one that hung.
-    q.type(PASSWORD)
+    q.type_de(PASSWORD)
     q.key("ret")
     print("typed it blind, in case the prompt is drawn but not visible", flush=True)
 

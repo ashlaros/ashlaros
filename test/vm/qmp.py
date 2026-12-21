@@ -7,9 +7,10 @@ and taking a picture of the result.
 
 Keyboard layouts are the sharp edge. QMP sends *qcodes* - physical key
 positions - so what a keystroke produces depends on the keymap the guest
-has loaded. The live ISO is US-positioned; an installed system runs
-whatever keymap the installer configured, `de` by default. Hence two
-tables: `type()` for the installer, `type_de()` for the installed desktop.
+has loaded. The live ISO is US-positioned until the installer's first
+screen is answered; from there on, and on the installed system, it is the
+layout chosen there, `de` by default. Hence two tables: `type()` before
+that answer, `type_de()` after it.
 Getting this wrong is not subtle - `swaymsg -t get_inputs` arrives as
 `swazmsg ßt get?inputs`.
 """
@@ -21,6 +22,13 @@ import sys
 import time
 
 SOCKET = "/vm/qmp.sock"
+
+# The account password and disk passphrase of every install the harness
+# drives. y, z and - are on different keys on de and us, so a layout that
+# differs between the installer and the boot prompt fails the unlock. The
+# previous one, "correcthorse", is the same keys on both, and passed while
+# the installer was setting passphrases no German keyboard could type.
+PASSWORD = "zebra-yard"
 
 # What a US-positioned console makes of each qcode.
 KEYS = {
@@ -146,7 +154,7 @@ class Qmp:
             time.sleep(0.05)
 
     def type_de(self, text):
-        """Type on a guest running the de keymap - i.e. after install."""
+        """Type on a guest running the de keymap - once it has been chosen."""
         self.type(text, DE_KEYS)
 
     def shot(self, name):

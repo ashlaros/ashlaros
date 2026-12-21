@@ -20,9 +20,7 @@ initramfs gets to explain itself.
 import sys
 import time
 
-from qmp import Qmp
-
-PASSWORD = "correcthorse"
+from qmp import PASSWORD, Qmp
 
 
 def main() -> int:
@@ -42,7 +40,7 @@ def main() -> int:
     # is that the prompt cannot be seen; the serial log is what answers it.
     time.sleep(45)
     vm.shot("verbose-prompt")
-    vm.type(PASSWORD)
+    vm.type_de(PASSWORD)
     vm.key("ret")
     print("typed the passphrase", flush=True)
 

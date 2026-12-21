@@ -16,9 +16,7 @@ import sys
 import time
 
 sys.path.insert(0, "/vm")
-from qmp import Qmp
-
-PASSWORD = "correcthorse"
+from qmp import PASSWORD, Qmp
 
 # gum's selected-button background as the framebuffer renders it, measured
 # off real completion screens - not the 24-bit value the theme names.
@@ -109,9 +107,9 @@ def dump_install_log(q):
     which is thrown away with the VM - so a phase that raises leaves CI
     with a screenshot of "Installation failed" and no reason.
 
-    A failed install drops back to the shell that launched it, on tty1,
-    which the screenshot of the failure shows as `root@archiso #`. That is
-    where this types; the live session on tty2 (#83) is left alone.
+    A failed install leaves a root shell in the installer's window, under
+    the failure screen (keep_window in .automated_script.sh). That is where
+    this types.
 
     type_de, because by this point the configurator has set the keyboard to
     the layout the user picked. The first attempt used type() and the US
@@ -142,10 +140,10 @@ def main():
     q.shot("step-2-user")
     q.key("ret")
     here = advance(q, here)
-    q.type(PASSWORD)
+    q.type_de(PASSWORD)
     q.key("ret")
     here = advance(q, here)
-    q.type(PASSWORD)
+    q.type_de(PASSWORD)
     q.key("ret")
     here = advance(q, here)
     q.shot("step-2-hostname")

@@ -65,7 +65,7 @@ def request(vm: Qmp) -> None:
     is the one character here the keymap tables are most likely to get
     wrong, so the command uses as few of them as it can.
     """
-    vm.type(
+    vm.type_de(
         f"echo {BEGIN} > /dev/ttyS0; "
         f"base64 -w0 /run/ashlaros-install/state.json > /dev/ttyS0; "
         f"echo {END} > /dev/ttyS0"

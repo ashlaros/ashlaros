@@ -17,11 +17,12 @@ set -uo pipefail
 
 # Before anything is set up, so the log, the tee and the tty are all root's.
 # --preserve-env names what sudo's env_reset would otherwise drop: TERM, or
-# the TUI draws for a "dumb" terminal, and the locale. `ps` then shows two
+# the TUI draws for a "dumb" terminal, the locale, and SWAYSOCK, which the
+# configurator switches the keyboard layout through. `ps` then shows two
 # sudo processes - sudo keeps a parent to hold the pty it allocated - which
 # is one re-exec, not two.
 if [ "$(id -u)" -ne 0 ]; then
-  exec sudo --preserve-env=TERM,LANG,LC_ALL,WAYLAND_DISPLAY,XDG_RUNTIME_DIR "$0" "$@"
+  exec sudo --preserve-env=TERM,LANG,LC_ALL,WAYLAND_DISPLAY,XDG_RUNTIME_DIR,SWAYSOCK "$0" "$@"
 fi
 
 export ASHLAROS_PATH=/usr/share/ashlaros
@@ -60,6 +61,25 @@ done
 
 cd /root || exit 1
 
+# Leave a root shell in this window instead of ending. The terminal closes
+# with its command, so ending here took the failure screen - which phase,
+# what error, where the log is - off the display as it was drawn, and left
+# an empty session with no installer in it.
+#
+# On the tty, not the stdout tee: a shell on a pipe is not interactive.
+keep_window() {
+  exec </dev/tty >/dev/tty 2>&1
+  if (($1 != 0)); then
+    printf '\n  This window is now a root shell. To start the installer again:\n'
+    printf '  /home/live/.automated_script.sh\n\n'
+  fi
+  exec "${SHELL:-/bin/bash}" -i
+}
+
+# Ctrl-C reaches this script as well as what it runs. Handled rather than
+# ignored, so children still get the default and stop.
+trap : INT
+
 # The one place the mark can animate without repeating: the configurator's
 # clear_logo runs before every form and the dashboard redraws each second,
 # so both of those stay static. Drawn on the tty directly, ahead of the
@@ -67,7 +87,7 @@ cd /root || exit 1
 # not twelve copies of a wall being built.
 ashlaros-logo-animate 2>/dev/null >/dev/tty
 
-ashlaros-configurator || exit $?
+ashlaros-configurator || keep_window $?
 
 ASHLAROS_DASHBOARD_TTY=$(tty)
 export ASHLAROS_DASHBOARD_TTY
@@ -77,3 +97,5 @@ ashlaros-install-dashboard \
   /run/ashlaros-install/state.json \
   -- \
   ashlaros-install
+# also after "Stay here", and for the moment a reboot takes to begin
+keep_window $?
