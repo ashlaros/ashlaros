@@ -7,7 +7,7 @@
 # commit count, so a commit here is what gives a retry its own name.
 pkgname=ashlaros-arcade
 pkgver=20260914
-pkgrel=1
+pkgrel=1.1
 pkgdesc="The AshlarOS games, natively: Courses and Quarry"
 arch=('x86_64' 'aarch64')
 url="https://github.com/ashlaros/ashlaros"
