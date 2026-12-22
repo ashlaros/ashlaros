@@ -136,9 +136,13 @@ jobs:
             exit 0
           }
 
+          # What could be bumped is still committed and built when something
+          # else could not; the last step is what fails the run for the rest.
           # shellcheck disable=SC2086
-          python3 scripts/bump_pkgrel.py $broken
-          echo "packages=$broken" >> "$GITHUB_OUTPUT"
+          if ! python3 scripts/bump_pkgrel.py $broken > bumped.txt; then
+            echo "incomplete=yes" >> "$GITHUB_OUTPUT"
+          fi
+          echo "packages=$(tr '\n' ' ' < bumped.txt | sed 's/ *$//')" >> "$GITHUB_OUTPUT"
 
       - name: commit and push
         if: steps.bump.outputs.packages != ''
@@ -162,3 +166,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run build-packages.yml --repo "${{ github.repository }}" --ref main
+
+      - name: report what could not be bumped
+        if: steps.bump.outputs.incomplete == 'yes'
+        run: |
+          echo "::error::some broken packages were not rebuilt; the bump step names them"
+          exit 1

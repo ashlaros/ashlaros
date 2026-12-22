@@ -32,6 +32,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import traceback
 from pathlib import Path
 
 # The dynamic loader provides these; no package owns them, and a lookup would
@@ -39,6 +40,10 @@ from pathlib import Path
 LOADER_PROVIDED = ("linux-vdso.so", "ld-linux", "ld.so")
 
 ELF_MAGIC = b"\x7fELF"
+
+
+class AuditFailed(Exception):
+    """The question could not be asked, which is not an answer to it."""
 
 
 def log(message: str) -> None:
@@ -58,7 +63,7 @@ def repo_packages(repo: str) -> list[str]:
     """
     result = run("pacman", "-Slq", repo)
     if result.returncode != 0:
-        raise SystemExit(f"cannot list {repo}: {result.stderr.strip()}")
+        raise AuditFailed(f"cannot list {repo}: {result.stderr.strip()}")
     return sorted(
         name
         for name in result.stdout.split()
@@ -155,7 +160,7 @@ def audit(packages: list[str], workdir: Path) -> dict[str, list[tuple[str, str]]
         "--cachedir", str(download), *packages,
     )
     if result.returncode != 0:
-        raise SystemExit(f"could not download packages: {result.stderr.strip()}")
+        raise AuditFailed(f"could not download packages: {result.stderr.strip()}")
 
     cache: dict[str, str | None] = {}
     broken: dict[str, list[tuple[str, str]]] = {}
@@ -239,4 +244,14 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # Python's own status for an uncaught exception is 1, which here means
+    # "something is broken" - and with nothing printed, the workflow read
+    # that as every soname resolving.
+    try:
+        sys.exit(main())
+    except AuditFailed as exc:
+        log(str(exc))
+        sys.exit(2)
+    except Exception:
+        traceback.print_exc()
+        sys.exit(2)
