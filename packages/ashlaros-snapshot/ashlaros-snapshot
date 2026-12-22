@@ -12,7 +12,7 @@
 # cannot detect its ambit, and forcing it with --ambit reports success
 # while fstab still wins at the next boot - the machine comes back broken
 # having been told it was fixed. Recovery is replacing @ with a snapshot
-# from rescue media; the README has the commands, verified end to end.
+# from rescue media, and the kernel on the ESP with it: see rollback().
 #
 # The failure modes matter more than the happy path. A snapshot tool that
 # quietly does nothing is worse than no snapshot tool, because it turns "I
@@ -93,19 +93,70 @@ create() {
     printf 'snapshot taken: %s\n' "${1:-manual}"
 }
 
+# The version of each kernel the root at $1 has installed, as
+# "<version> <pkgbase>" lines.
+#
+# Asked of pacman's file lists rather than of /usr/lib/modules:
+# kernel-modules-hook keeps the running kernel's directory there after an
+# upgrade, complete with its vmlinuz, so a snapshot can hold two versions
+# of the same kernel and only one of them is the installed package.
+installed_kernels() {
+    local root="$1" version base
+    grep -hoP '^usr/lib/modules/\K[^/]+(?=/vmlinuz$)' \
+        "$root"/var/lib/pacman/local/*/files 2>/dev/null | sort -u |
+        while read -r version; do
+            base=$(cat "$root/usr/lib/modules/$version/pkgbase" 2>/dev/null) || continue
+            [ -f "$root/usr/lib/modules/$version/vmlinuz" ] || continue
+            printf '%s %s\n' "$version" "$base"
+        done
+}
+
+# Undo what rollback() set up but has not committed. Everything before the
+# two renames is on the side, so a failure there costs nothing.
+#
+# The mounts and names are globals because this runs from an EXIT trap.
+ROLLBACK_MNT="" ROLLBACK_ESP="" ROLLBACK_NEW=""
+rollback_cleanup() {
+    if [ -n "$ROLLBACK_ESP" ]; then
+        rm -f -- "$ROLLBACK_ESP"/*.rollback-new
+        umount "$ROLLBACK_ESP" && rmdir "$ROLLBACK_ESP"
+    fi
+    if [ -n "$ROLLBACK_MNT" ]; then
+        umount -R "$ROLLBACK_MNT" 2>/dev/null
+        rmdir "$ROLLBACK_MNT" 2>/dev/null
+    fi
+    if [ -n "$ROLLBACK_NEW" ] && [ -d "$ROLLBACK_NEW" ]; then
+        btrfs subvolume delete "$ROLLBACK_NEW" >/dev/null ||
+            warn "$ROLLBACK_NEW was left behind; it is safe to delete."
+    fi
+    ROLLBACK_MNT="" ROLLBACK_ESP="" ROLLBACK_NEW=""
+}
+
 # The recovery half of #21. Snapshots existed; getting back to one was
 # five manual steps from the README, performed on a machine that will not
 # boot, probably read off a phone - which is the moment a typo costs most.
 #
-# This is the README's verified procedure and nothing more: rename @ aside,
-# snapshot the chosen one into its place. No `btrfs subvolume set-default`,
-# which snapper-rollback does and which is precisely the operation that
-# reports success while fstab's subvol=/@ still wins at the next boot.
+# Replacing @ is not enough on its own. Two things live outside it:
+#
+#   /boot       is the ESP, so it keeps the kernel of the update being
+#               undone. That kernel finds none of its modules in the
+#               restored root and the machine stops in emergency mode. The
+#               kernel is copied back out of the snapshot and its initramfs
+#               rebuilt.
+#   .snapshots  is a subvolume nested in @, and a snapshot does not descend
+#               into those: the restored root has an empty directory there.
+#               snapper then refuses to work, and @.broken cannot be
+#               deleted because it still holds every snapshot. It is moved.
+#
+# No `btrfs subvolume set-default`, which snapper-rollback does and which
+# is precisely the operation that reports success while fstab's subvol=/@
+# still wins at the next boot.
 #
 # It refuses rather than guesses. Every way this can be wrong - not btrfs,
 # no @ there, no such snapshot, the root you are booted from - is a check,
 # because a rollback that silently does nothing leaves someone believing
-# they recovered.
+# they recovered. And everything that can fail for a dull reason (a full
+# ESP, mkinitcpio) happens on a copy before @ is touched.
 rollback() {
     local top="" number="" reply
 
@@ -116,6 +167,7 @@ rollback() {
             *) number="$1"; shift ;;
         esac
     done
+    top="${top%/}"
 
     if [ -z "$top" ]; then
         die "rollback needs --top-level: the mount point of subvolid=5."
@@ -140,9 +192,10 @@ rollback() {
     # subvolume the running system is mounted from does not take effect,
     # and the tool would otherwise congratulate the user on a rollback
     # that did nothing.
-    local running
+    local running uuid
     running=$(findmnt -no UUID --target / 2>/dev/null)
-    if [ -n "$running" ] && [ "$running" = "$(findmnt -no UUID --target "$top" 2>/dev/null)" ]; then
+    uuid=$(findmnt -no UUID --target "$top" 2>/dev/null)
+    if [ -n "$running" ] && [ "$running" = "$uuid" ]; then
         die "$top is the filesystem this system is booted from."
         die "Rollback replaces the root subvolume, which cannot take effect"
         die "while it is mounted. Boot the AshlarOS ISO and run it there."
@@ -155,22 +208,33 @@ rollback() {
         return 1
     fi
 
+    local n
     if [ -z "$number" ]; then
         printf 'snapshots in %s:\n\n' "$snapdir"
-        local n
         for n in $(ls -1 "$snapdir" 2>/dev/null | sort -n); do
             [ -d "$snapdir/$n/snapshot" ] || continue
             printf '  %-6s %s\n' "$n" \
                 "$(sed -n 's|.*<description>\(.*\)</description>.*|\1|p' \
                     "$snapdir/$n/info.xml" 2>/dev/null | head -1)"
         done
+        for n in "$top"/@.broken*; do
+            [ -d "$n" ] || continue
+            printf '  %s  the root an earlier rollback replaced\n' "${n##*/}"
+        done
         printf '\nchoose one: ashlaros-snapshot rollback --top-level %s <number>\n' "$top"
         return 0
     fi
 
-    local source="$snapdir/$number/snapshot"
+    # A root set aside earlier is a source too. Renaming it back by hand
+    # would leave the ESP on the wrong kernel, which is the failure this
+    # command exists to avoid.
+    local source label
+    case "$number" in
+        @.broken*) source="$top/$number" label="$number" ;;
+        *) source="$snapdir/$number/snapshot" label="snapshot $number" ;;
+    esac
     if [ ! -d "$source" ]; then
-        die "no snapshot $number in $snapdir."
+        die "there is no $label in ${source%"/$number"*}."
         return 1
     fi
 
@@ -182,37 +246,170 @@ rollback() {
         aside="$top/@.broken.$(date +%s)"
     fi
 
-    printf 'about to replace %s/@ with snapshot %s\n' "$top" "$number"
+    # Empty when /boot is not a mount of its own. The kernel is then inside
+    # @ and comes back with everything else.
+    local esp_spec="" esp_dev="" kernels=""
+    esp_spec=$(awk '$1 !~ /^#/ && $2 == "/boot" { print $1; exit }' \
+        "$source/etc/fstab" 2>/dev/null)
+    if [ -n "$esp_spec" ]; then
+        if ! esp_dev=$(findfs "$esp_spec" 2>/dev/null); then
+            die "cannot find the boot partition ($esp_spec); nothing was changed."
+            return 1
+        fi
+        kernels=$(installed_kernels "$source")
+        if [ -z "$kernels" ]; then
+            die "$label has no installed kernel; nothing was changed."
+            return 1
+        fi
+        if ! command -v arch-chroot >/dev/null; then
+            die "arch-chroot is missing, and the initramfs needs it. Run this"
+            die "from the AshlarOS ISO. Nothing was changed."
+            return 1
+        fi
+    fi
+
+    printf 'about to replace %s/@ with %s\n' "$top" "$label"
+    [ -z "$kernels" ] ||
+        printf 'and the kernel on %s with %s\n' "$esp_dev" \
+            "$(cut -d' ' -f1 <<<"$kernels" | paste -sd' ')"
     printf 'the current root is kept as %s\n\n' "$aside"
     printf 'type yes to continue: '
     read -r reply
     [ "$reply" = "yes" ] || { warn "nothing was changed."; return 1; }
 
+    local new="$top/@.new"
+    if [ -e "$new" ]; then
+        die "$new is in the way, probably from an interrupted rollback."
+        die "delete it with: btrfs subvolume delete $new"
+        return 1
+    fi
+    trap rollback_cleanup EXIT
+    trap 'exit 130' INT TERM HUP
+
+    if ! btrfs subvolume snapshot "$source" "$new"; then
+        die "could not copy $label; nothing was changed."
+        return 1
+    fi
+    ROLLBACK_NEW="$new"
+
+    # snap-pac takes its snapshots from inside a pacman transaction, so they
+    # contain that transaction's lock. Restored, it would refuse every
+    # update from here on.
+    rm -f -- "$new/var/lib/pacman/db.lck"
+
+    if [ -n "$esp_dev" ] && ! stage_kernels "$uuid" "$esp_dev" "$kernels"; then
+        die "the kernel could not be prepared; nothing was changed."
+        return 1
+    fi
+
+    # From here on an interruption would leave the work half done, and it is
+    # a handful of renames.
+    trap '' INT TERM HUP
+
     mv -- "$top/@" "$aside" || {
         die "could not move $top/@ aside; nothing was changed."
         return 1
     }
-
-    # The snapshot lives UNDER @, so the move just took it with it. The
-    # README's procedure reads from @.broken for exactly this reason, and
-    # a source path computed before the move points at nothing afterwards.
-    source="$aside/.snapshots/$number/snapshot"
-    if [ ! -d "$source" ]; then
-        die "$source vanished with the move; restoring the original root."
-        mv -- "$aside" "$top/@"
-        return 1
-    fi
-
-    if ! btrfs subvolume snapshot "$source" "$top/@"; then
-        die "could not create $top/@ from $source."
+    if ! mv -- "$new" "$top/@"; then
+        die "could not move $new into place."
         # put it back rather than leaving a machine with no root at all
         mv -- "$aside" "$top/@" && die "the original root was restored."
         return 1
     fi
+    ROLLBACK_NEW=""
 
-    printf '\nrolled back to snapshot %s.\n' "$number"
+    local failed=0 staged
+    if [ -n "$ROLLBACK_ESP" ]; then
+        for staged in "$ROLLBACK_ESP"/*.rollback-new; do
+            mv -f -- "$staged" "${staged%.rollback-new}" || failed=1
+        done
+        sync -f "$ROLLBACK_ESP"
+    fi
+    if [ "$failed" -ne 0 ]; then
+        die "the root was replaced but the kernel on $esp_dev was not."
+        die "do not reboot; run the rollback to $number again."
+    fi
+
+    move_nested "$top" "$aside" || failed=1
+    sync -f "$top"
+    rollback_cleanup
+    [ "$failed" -eq 0 ] || return 1
+
+    printf '\nrolled back to %s.\n' "$label"
     printf 'reboot, then once the machine is known good:\n'
-    printf '  btrfs subvolume delete %s\n' "$aside"
+    # --mkdir because an installed AshlarOS has no /mnt
+    printf '  sudo mount --mkdir -o subvolid=5 UUID=%s /mnt\n' "$uuid"
+    printf '  sudo btrfs subvolume delete /mnt/%s\n' "${aside##*/}"
+    printf '  sudo umount /mnt\n'
+}
+
+# Build the new root's kernel and initramfs, and leave them on the ESP
+# beside the files they replace, as *.rollback-new.
+#
+# mkinitcpio writes to the root's own /boot, which is the empty directory
+# under the ESP's mount point. That keeps a failed build off the ESP. The
+# copies are made here too, so an ESP with no room for them is found out
+# while the old root is still in place.
+stage_kernels() {
+    local uuid="$1" esp_dev="$2" kernels="$3" version base file
+    local mnt esp
+    mnt=$(mktemp -d) || return 1
+    ROLLBACK_MNT="$mnt"
+    mount -o subvol=/@.new "UUID=$uuid" "$mnt" || return 1
+    esp=$(mktemp -d) || return 1
+    mount "$esp_dev" "$esp" || { rmdir "$esp"; return 1; }
+    ROLLBACK_ESP="$esp"
+
+    while read -r version base; do
+        cp -- "$mnt/usr/lib/modules/$version/vmlinuz" \
+            "$mnt/boot/vmlinuz-$base" || return 1
+    done <<<"$kernels"
+
+    printf '\nrebuilding the initramfs, which takes a minute...\n'
+    arch-chroot "$mnt" mkinitcpio -P </dev/null || return 1
+
+    while read -r version base; do
+        if [ ! -s "$mnt/boot/initramfs-$base.img" ]; then
+            die "mkinitcpio wrote no initramfs for $base."
+            return 1
+        fi
+    done <<<"$kernels"
+
+    for file in "$mnt"/boot/vmlinuz-* "$mnt"/boot/initramfs-*.img; do
+        cp -- "$file" "$esp/${file##*/}.rollback-new" || {
+            die "could not write to $esp_dev - is it full?"
+            return 1
+        }
+        rm -f -- "$file"
+    done
+
+    # not left mounted while its subvolume is renamed; a mount that will
+    # not go away means something is still running in there
+    umount "$mnt" && rmdir "$mnt" && ROLLBACK_MNT=""
+}
+
+# Hand the subvolumes nested in the old root to the new one. .snapshots is
+# the one that must arrive. The others are things like /var/lib/machines,
+# which would otherwise be stranded in @.broken and deleted with it.
+#
+# A rename, so nothing is copied and snapshot numbers stay valid.
+move_nested() {
+    local top="$1" aside="$2" path rel target status=0
+    while read -r path; do
+        rel="${path#"${aside##*/}"/}"
+        target="$top/@/$rel"
+        # only onto the empty directory a snapshot leaves in its place
+        if [ -d "$target" ] && ! rmdir -- "$target" 2>/dev/null; then
+            warn "$rel stays in ${aside##*/}: the restored root has its own."
+            continue
+        fi
+        if [ ! -d "${target%/*}" ] || ! mv -- "$aside/$rel" "$target"; then
+            warn "$rel stays in ${aside##*/}."
+            [ "$rel" != ".snapshots" ] || status=1
+        fi
+    done < <(btrfs subvolume list -o "$aside" | sed 's/^.* path //')
+    [ "$status" -eq 0 ] || die "the snapshots could not be moved to the new root."
+    return "$status"
 }
 
 main() {

@@ -520,22 +520,30 @@ intact and a deleted binary restored.
 2. Unlock the disk — `cryptsetup open /dev/nvme0n1p2 root`. Use the
    passphrase, not the TPM: a firmware update can invalidate the TPM
    keyslot, and this is the credential that always works.
-3. Mount the **top level**, which is where the subvolumes live:
+3. Mount the **top level**, which is where the subvolumes live, and see
+   which snapshots there are:
 
    ```sh
    mount -o subvolid=5 /dev/mapper/root /mnt
-   ls /mnt                      # @  @home  @log  @pkg
-   ls /mnt/@/.snapshots         # the snapshots, numbered
+   ashlaros-snapshot rollback --top-level /mnt
    ```
 
-4. Put the broken root aside and take the snapshot's place:
+4. Roll back to one:
 
    ```sh
-   mv /mnt/@ /mnt/@.broken
-   btrfs subvolume snapshot /mnt/@.broken/.snapshots/<number>/snapshot /mnt/@
+   ashlaros-snapshot rollback --top-level /mnt <number>
    ```
 
-5. Reboot, and delete `@.broken` once the machine is known good.
+5. Reboot. The old root is kept as `@.broken`; once the machine is known
+   good, delete it with the commands the rollback printed. If it was the
+   wrong snapshot, run step 4 again with another number, or with
+   `@.broken` to return to where you started.
+
+Use the command rather than renaming subvolumes by hand. `/boot` is a
+separate partition that snapshots do not cover, so undoing a kernel update
+also means putting the older kernel back there and rebuilding its
+initramfs, and the snapshots themselves have to move to the new root. The
+command does both, and prepares everything before it touches the old root.
 
 `$HOME` survives, because it is its own subvolume and only the root is
 replaced. The journal recording the failure and the package cache both

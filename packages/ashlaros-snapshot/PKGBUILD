@@ -9,9 +9,9 @@
 # installed disk: `zsh: command not found: ashlaros-snapshot`.
 #
 # Nothing here is desktop-specific. `rollback` deliberately does not use
-# snapper at all, only btrfs and findmnt, both already on the ISO.
+# snapper at all, only btrfs, util-linux and arch-chroot, all on the ISO.
 pkgname=ashlaros-snapshot
-pkgver=1
+pkgver=2
 pkgrel=1
 pkgdesc="Snapshots of the root subvolume, and the rollback that recovers one"
 arch=('any')
@@ -21,9 +21,10 @@ license=('GPL-3.0-or-later')
 # optdepend rather than a dependency: create/list need it, rollback does
 # not, and the ISO carries no snapper.
 depends=('btrfs-progs' 'util-linux')
-optdepends=('snapper: taking and listing snapshots on an installed system')
+optdepends=('snapper: taking and listing snapshots on an installed system'
+            'arch-install-scripts: rebuilding the initramfs during a rollback')
 source=("ashlaros-snapshot")
-b2sums=('4a8b78eafcf5da5e760320fa6a7c18d7158a498cf19e26dc38ff518f738e6d52ce6c5c53d0de2f7dda40d00cfb41fe85aede2c469ced14785bb22ca05fc89c1d')
+b2sums=('9ef5834205a6731900ee34e3c94c21391e0972e12b48146b39853d8d88a72cef15c140922e6675bca491e41db12a0d04bffe7093f7abe08722bc3906d361c127')
 
 package() {
     install -Dm755 "$srcdir/ashlaros-snapshot" "$pkgdir/usr/bin/ashlaros-snapshot"
