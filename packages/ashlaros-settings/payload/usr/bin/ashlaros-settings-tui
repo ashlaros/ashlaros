@@ -3865,7 +3865,6 @@ config_sync_entry() {
 # is a kernel module loaded at boot, so a first install needs a reboot
 # or a modprobe before there is anything to write to.
 readonly REACTIONS_UNIT=ashlaros-reactions
-readonly REACTIONS_CONF="${XDG_CONFIG_HOME:-$HOME/.config}/ashlaros/reactions.conf"
 
 reactions_device() {
   local node
@@ -3881,10 +3880,9 @@ reactions_device() {
 # it is. Colour cameras only: an infrared camera sees in grey, and a call
 # would get a ghost.
 reactions_order() {
-  local saved
-  saved=$(conf_get "$REACTIONS_CONF" ASHLAROS_REACTIONS_CAMERAS)
-  saved=${saved#\"}
-  printf '%s\n' ${saved%\"}
+  # one path a word: by-id paths have no spaces
+  # shellcheck disable=SC2046
+  printf '%s\n' $("$REACTIONS_CAMERA" get CAMERAS)
 }
 
 reactions_label() {
@@ -3914,10 +3912,73 @@ reactions_put_first() {
   [[ -n $first ]] || return 1
   local -a order=("$first")
   for c in "${known[@]}"; do [[ $c == "$first" ]] || order+=("$c"); done
-  conf_line "$REACTIONS_CONF" ASHLAROS_REACTIONS_CAMERAS "ASHLAROS_REACTIONS_CAMERAS=\"${order[*]}\""
-  # a running service reads the file at start
-  systemctl --user try-restart "$REACTIONS_UNIT" >/dev/null 2>&1
+  "$REACTIONS_CAMERA" set CAMERAS "${order[*]}"
   say "✓ $choice first, whenever it is plugged in."
+}
+
+# Every gesture, as "the service's name|what it is called here". What is
+# saved is the ones that are off, so a gesture a later version adds is on.
+readonly REACTIONS_GESTURES=(
+  "Thumb_Up|👍 thumbs up" "Thumb_Down|👎 thumbs down" "Victory|✌️ peace sign"
+  "Horns|🤘 horns" "ILoveYou|🤟 I love you" "OK|👌 OK" "Shaka|🤙 shaka"
+  "Heart|🫶 heart hands"
+)
+
+# The bar changes these too, in the middle of a call; one script reads and
+# writes them for both. The service sees a change within a second.
+readonly REACTIONS_CAMERA=/usr/share/sway/scripts/camera.sh
+
+reactions_choose() {
+  local off entry out selected=""
+  off=" $("$REACTIONS_CAMERA" get OFF) "
+  local -a labels=() now_off=()
+  for entry in "${REACTIONS_GESTURES[@]}"; do
+    labels+=("${entry#*|}")
+    [[ $off == *" ${entry%%|*} "* ]] || selected+="${selected:+,}${entry#*|}"
+  done
+  out=$(gum choose --no-limit ${selected:+--selected "$selected"} --height 10 \
+    --header "Gestures that set off a reaction (x ticks, enter saves)" \
+    "${labels[@]}") || return 1
+  for entry in "${REACTIONS_GESTURES[@]}"; do
+    grep -qxF -- "${entry#*|}" <<<"$out" || now_off+=("${entry%%|*}")
+  done
+  "$REACTIONS_CAMERA" set OFF "${now_off[*]}" || { oops "It was not saved."; return 1; }
+  "$REACTIONS_CAMERA" set PAUSED 0
+  if ((${#now_off[@]} == ${#REACTIONS_GESTURES[@]})); then
+    say "✓ Saved: every gesture is off."
+  else
+    say "✓ Saved: $((${#REACTIONS_GESTURES[@]} - ${#now_off[@]})) of ${#REACTIONS_GESTURES[@]} gestures are on."
+  fi
+}
+
+# What the call sees behind you.
+reactions_background() {
+  local -a values=("" blur) labels=("Your room, as it is" "Blurred")
+  local pictures f current choice i
+  pictures=$(xdg-user-dir PICTURES 2>/dev/null || echo "$HOME/Pictures")
+  while IFS= read -r f; do
+    [[ -n $f ]] || continue
+    values+=("$f")
+    labels+=("${f/#$HOME/\~}")
+  done < <("$REACTIONS_CAMERA" images)
+  if ((${#values[@]} == 2)); then
+    hint "Images in ${pictures/#$HOME/\~} are offered here too."
+    echo
+  fi
+
+  current=$("$REACTIONS_CAMERA" get BACKGROUND)
+  choice=$(printf '%s\n' "${labels[@]}" |
+    gum choose --height 14 --header "Behind you on the AshlarOS Camera") || return 1
+  for i in "${!labels[@]}"; do
+    [[ ${labels[$i]} == "$choice" ]] || continue
+    if [[ ${values[$i]} != "$current" ]]; then
+      "$REACTIONS_CAMERA" set BACKGROUND "${values[$i]}" ||
+        { oops "It was not saved."; return 0; }
+    fi
+    say "✓ $choice. \"Try it\" shows how it looks."
+    return 0
+  done
+  return 1
 }
 
 reactions_install() {
@@ -3977,6 +4038,25 @@ reactions_entry() {
     say "  👍 thumbs up   👎 thumbs down   ✌️ balloons   🤘 horns   🤟 sparkles"
     say "  👌 OK   🤙 shaka   🫶 hearts"
     say "  with both hands of the same: fireworks, rain, confetti; 🤘🤘 lasers"
+    local off_now behind_now entry
+    local -a off_labels=()
+    off_now=" $("$REACTIONS_CAMERA" get OFF) "
+    for entry in "${REACTIONS_GESTURES[@]}"; do
+      [[ $off_now == *" ${entry%%|*} "* ]] && off_labels+=("${entry#*|}")
+    done
+    if [[ $("$REACTIONS_CAMERA" get PAUSED) == 1 ]]; then
+      warn "! all reactions are switched off from the bar; Choose gestures ends that"
+    fi
+    ((${#off_labels[@]})) && say "Turned off: $(printf '%s   ' "${off_labels[@]}")"
+    behind_now=$("$REACTIONS_CAMERA" get BACKGROUND)
+    case $behind_now in
+      "") say "Background: your room, as it is" ;;
+      blur) say "Background: blurred" ;;
+      *)
+        say "Background: ${behind_now/#$HOME/\~}"
+        [[ -r $behind_now ]] || warn "! that image is gone; your room is blurred instead"
+        ;;
+    esac
     hint "Your real camera is only opened while something is watching the"
     hint "AshlarOS Camera, so its light still means what it always did."
     echo
@@ -3989,7 +4069,8 @@ reactions_entry() {
     else
       entries+=("Turn on")
     fi
-    entries+=("Try it" "Put a camera first")
+    entries+=("Try it" "Choose gestures" "Choose a background")
+    entries+=("Put a camera first")
     ((${#order[@]})) && entries+=("Back to automatic")
     entries+=("Back")
 
@@ -4033,14 +4114,21 @@ reactions_entry() {
           pause
         fi
         ;;
+      "Choose gestures")
+        screen "Camera reactions"
+        reactions_choose && pause
+        ;;
+      "Choose a background")
+        screen "Camera reactions"
+        reactions_background && pause
+        ;;
       "Put a camera first")
         screen "Camera reactions"
         reactions_put_first
         pause
         ;;
       "Back to automatic")
-        conf_line "$REACTIONS_CONF" ASHLAROS_REACTIONS_CAMERAS "ASHLAROS_REACTIONS_CAMERAS="
-        systemctl --user try-restart "$REACTIONS_UNIT" >/dev/null 2>&1
+        "$REACTIONS_CAMERA" set CAMERAS ""
         say "✓ Automatic: a plugged-in camera, else the built-in one."
         pause
         ;;

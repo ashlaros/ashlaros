@@ -22,7 +22,7 @@ pacman -U --noconfirm "$work"/package/*.pkg.tar.*
 # MediaPipe's sample photos, pinned: fetched rather than kept here, as the
 # model bundle in the PKGBUILD is
 mkdir "$work/photos"
-for name in thumb_up victory fist; do
+for name in thumb_up victory fist portrait; do
   curl -fsSL --retry 3 -o "$work/photos/$name.jpg" \
     "https://storage.googleapis.com/mediapipe-assets/$name.jpg"
 done
@@ -30,6 +30,7 @@ done
 5d673c081ab13b8a1812269ff57047066f9c33c07db5f4178089e8cb3fdc0291  thumb_up.jpg
 84cb8853e3df614e0cb5c93a25e3e2f38ea5e4f92fd428ee7d867ed3479d5764  victory.jpg
 43fa1cabf3f90d574accc9a56986e2ee48638ce59fc65af1846487f73bb2ef24  fist.jpg
+a6f11efaa834706db23f275b6115058fa87fc7f14362681e6abe14e82749de3e  portrait.jpg
 SUMS
 
 python test/reactions/startup.py "$work/photos"

@@ -12,10 +12,13 @@ Description=Gesture reactions on the AshlarOS Camera
 
 [Service]
 Type=simple
-# the cameras Settings put in order, as ASHLAROS_REACTIONS_CAMERAS; the
-# first one plugged in is used, and absent means plug-in before built-in
-EnvironmentFile=-%E/ashlaros/reactions.conf
+# where the bar reads which camera is in use, gone with the service
+RuntimeDirectory=ashlaros-reactions
+# No EnvironmentFile for ~/.config/ashlaros/reactions.conf: the program
+# reads it, and rereads it, so a change reaches a call without a restart
 ExecStart=/usr/bin/ashlaros-reactions
+# and the bar told so, even after a crash; without the desktop there is none
+ExecStopPost=-/bin/sh -c 'rm -f "$RUNTIME_DIRECTORY/state"; waybar-signal camera'
 Restart=on-failure
 RestartSec=5
 # below the call it feeds: a frame late is a reaction late, while a

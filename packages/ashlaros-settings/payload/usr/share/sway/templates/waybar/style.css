@@ -47,6 +47,7 @@ window#waybar {
 
 /* Each module */
 #custom-pacman,
+#custom-camera,
 #custom-more,
 #custom-menu,
 #custom-help,
@@ -93,6 +94,10 @@ window#waybar {
  * urgency hint. Swap the background only; the foreground is inherited. */
 #custom-scratchpad.urgent {
     background-color: @error_color;
+}
+
+#custom-camera.problem {
+    color: @error_color;
 }
 
 #battery {

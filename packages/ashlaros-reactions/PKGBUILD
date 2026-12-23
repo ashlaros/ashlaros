@@ -29,10 +29,13 @@ depends=(
 makedepends=('libarchive')  # bsdtar, to unpack the model bundle
 # Google's gesture recognizer bundle: the hand detector, the hand landmark
 # model, the gesture embedder and the classifier, all running locally.
+# And its selfie segmenter, which tells a person from the background.
 # Version 1 by path, not "latest": a newer bundle could need a different
 # graph than the one hands.py reproduces.
-source=("gesture_recognizer-1.task::https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task")
-b2sums=('e0ac861c1eb68f5ae0721e8f28e825535c646125533b62339bbce4146943624828e24148f964861eda28fad1d0a1627e89b04e596c197fd15aa386c529659c8f')
+source=("gesture_recognizer-1.task::https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task"
+        "selfie_segmenter_landscape-1.tflite::https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter_landscape/float16/1/selfie_segmenter_landscape.tflite")
+b2sums=('e0ac861c1eb68f5ae0721e8f28e825535c646125533b62339bbce4146943624828e24148f964861eda28fad1d0a1627e89b04e596c197fd15aa386c529659c8f'
+        '674775cee7c9fa030bd05971db2785c80f334ea87d2008099e7fabf6980befff0f11d02bee2d158009e28f633991427a006e13a474e27244ad077406211c606b')
 noextract=("gesture_recognizer-1.task")
 
 prepare() {
@@ -60,4 +63,6 @@ package() {
         install -Dm644 "${srcdir}/models/${model}.tflite" \
             "${pkgdir}/usr/share/ashlaros-reactions/models/${model}.tflite"
     done
+    install -Dm644 "${srcdir}/selfie_segmenter_landscape-1.tflite" \
+        "${pkgdir}/usr/share/ashlaros-reactions/models/selfie_segmenter_landscape.tflite"
 }

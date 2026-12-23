@@ -281,6 +281,23 @@ no clapping, waving or saluting: the hand detector loses a moving hand to
 blur in most frames, and a salute or a wave beside the face depends on
 where the camera sees your head, which did not work out in practice.
 
+**Choose gestures** turns single gestures off, for one that keeps going
+off by accident or rain that does not suit the meeting.
+
+**Choose a background** blurs what is behind you, or puts an image from
+your Pictures folder there; the reactions are drawn on top either way. It is
+off until you choose one. If it cannot tell you from the room for half a
+second it hides the whole picture rather than show the room, and an image
+that has been deleted becomes a blur. With every gesture turned off, the
+AshlarOS Camera is a background for any application. It delays the picture
+by one frame and uses more of the processor. It is not a guarantee:
+something held up in front of you, or the edge of a chair, can stay visible.
+
+While an application is using the AshlarOS Camera, the bar shows a camera.
+Click it to turn the reactions off or on, or change the background;
+right-click switches just the reactions. Changes reach the call within a
+second, and the call keeps its camera.
+
 With more than one camera, the first one plugged in from a list is used,
 and the AshlarOS Camera follows it: plug a USB camera in during a call and
 the picture switches to it; unplug it and it falls back to the next, and

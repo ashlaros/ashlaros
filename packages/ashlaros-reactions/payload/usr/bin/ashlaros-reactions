@@ -14,12 +14,16 @@ Which real camera is a priority list: the first one plugged in wins, a
 better one plugged in mid-call takes over, and unplugging it falls back
 to the next - the call keeps the same virtual camera throughout.
 
+Settings can also turn single gestures off, and blur what is behind you
+or put an image there; the reactions are drawn on top.
+
     ashlaros-reactions            run, as ashlaros-reactions.service does
     ashlaros-reactions --try      show the camera in a window, and what is seen
     ashlaros-reactions IMAGE...   print the gestures found in still images
 """
 
 import os
+import subprocess
 import sys
 import threading
 import time
@@ -28,6 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/ashlaros-reactions")
 
+import background
 import cv2
 import effects
 import gestures
@@ -37,6 +42,13 @@ import numpy as np
 
 MODELS = Path("/usr/share/ashlaros-reactions/models")
 CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "ashlaros-reactions"
+# What Settings and the bar write, each key with ASHLAROS_REACTIONS_ before it:
+# CAMERAS     by-id paths, best first; absent is plug-in before built-in
+# OFF         gestures.py's names for the gestures that do nothing
+# PAUSED      1 for no reactions at all, leaving OFF as it was
+# BACKGROUND  blur, or an image to show instead of the room
+CONFIG = (Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+          / "ashlaros" / "reactions.conf")
 WIDTH, HEIGHT, FPS = 1280, 720, 30
 # how often a running stream looks for a camera it would rather be using
 RECHECK = 1.0
@@ -67,9 +79,90 @@ RELEASE = 0.6
 IDLE_LOOK = 1 / 8
 HAND_LOOK = 1 / 12
 
+# The gestures by the names Settings uses. Plain ASCII: OpenCV's own font
+# is what draws them.
+SPOKEN = {
+    "Thumb_Up": "Thumbs up", "Thumb_Down": "Thumbs down", "Victory": "Peace sign",
+    "ILoveYou": "I love you", "Horns": "Horns", "OK": "OK", "Shaka": "Shaka",
+    "Heart": "Heart hands",
+}
+
 
 def log(message: str):
     print(message, file=sys.stderr, flush=True)
+
+
+class Settings:
+    """What Settings and the bar wrote, reread when it changes: restarting
+    the service to apply it would take the camera away from a call."""
+
+    def __init__(self):
+        self.values: dict[str, str] = {}
+        self.stamp = None
+        self.off: frozenset[str] = frozenset()
+        # what is put behind the person, or None for the room as it is
+        self.behind: background.Background | None = None
+        self.wanted = ""
+        self.thread: background.Background | None = None
+        self.refresh(first=True)
+
+    def get(self, name: str) -> str:
+        key = f"ASHLAROS_REACTIONS_{name}"
+        return self.values.get(key, os.environ.get(key, ""))
+
+    def refresh(self, first: bool = False):
+        try:
+            found = CONFIG.stat()
+            stamp = (found.st_mtime_ns, found.st_size, found.st_ino)
+            lines = CONFIG.read_text().splitlines() if stamp != self.stamp else []
+        except (OSError, UnicodeDecodeError):
+            stamp, lines = None, []
+        if stamp == self.stamp and not first:
+            return
+        self.stamp = stamp
+        pairs = (line.strip().partition("=") for line in lines)
+        self.values = {key: value.strip().strip("\"'") for key, _, value in pairs}
+        self.off = frozenset(SPOKEN if self.get("PAUSED") == "1" else self.get("OFF").split())
+        wanted = self.get("BACKGROUND")
+        if wanted != self.wanted:
+            self.wanted = wanted
+            self.behind = self.backdrop(wanted)
+
+    def backdrop(self, wanted: str) -> background.Background | None:
+        """An image that is gone becomes a blur, not the room."""
+        if not wanted:
+            return None
+        image = None
+        if wanted != "blur":
+            image = cv2.imread(wanted)
+            if image is None:
+                log(f"{wanted} is not an image that can be read; blurring instead")
+            else:
+                image = fit(image)
+        if self.thread is None:
+            self.thread = background.Background(MODELS)
+            self.thread.start()
+        elif self.behind is None:
+            # it last saw the camera whenever it was last on
+            self.thread.reset()
+        self.thread.image = image
+        return self.thread
+
+
+def tell_bar(state: str):
+    """What the bar shows: the camera a call is using, or nothing."""
+    folder = os.environ.get("RUNTIME_DIRECTORY")
+    if not folder:
+        return
+    path = Path(folder) / "state"
+    if state == (path.read_text() if path.exists() else ""):
+        return
+    path.write_text(state)
+    try:
+        subprocess.Popen(["waybar-signal", "camera"], stdout=subprocess.DEVNULL,
+                         stderr=subprocess.DEVNULL)
+    except OSError:
+        pass  # no bar to tell
 
 
 def _external(path: Path) -> bool:
@@ -84,17 +177,16 @@ def _external(path: Path) -> bool:
     return removable != "fixed"
 
 
-def cameras() -> list[str]:
+def cameras(order: list[str]) -> list[str]:
     """The colour cameras plugged in now, best first.
 
-    ASHLAROS_REACTIONS_CAMERAS lists by-id paths in the order Settings was
-    given; cameras it does not name follow, plug-in ones before built-in,
+    order is by-id paths, as Settings was given them; cameras it does not
+    name follow, plug-in ones before built-in,
     so with nothing configured an external camera is preferred while it
     is there. An infrared camera is never used: it sees in grey, and a
     call would get a ghost."""
     present = [p for p in sorted(Path("/dev/v4l/by-id").glob("*-video-index0"))
                if "ir_camera" not in p.name.lower() and "_ir_" not in p.name.lower()]
-    order = os.environ.get("ASHLAROS_REACTIONS_CAMERAS", "").split()
     present.sort(key=lambda p: (str(p) not in order,
                                 order.index(str(p)) if str(p) in order else 0,
                                 not _external(p)))
@@ -178,7 +270,9 @@ class Trigger:
     time made a steady thumb wait for a lucky run. So a pose survives being
     lost for up to GAP, as long as AGREE of the looks at it agreed."""
 
-    def __init__(self):
+    def __init__(self, off: frozenset[str] = frozenset()):
+        # gestures.py's names for the ones that do nothing
+        self.off = off
         # by gesture: when this hold of it began, and when it was last seen
         self.since: dict[str, float] = {}
         self.seen: dict[str, float] = {}
@@ -191,8 +285,11 @@ class Trigger:
         """The gesture the hands make this frame, and the hands making it."""
         together = gestures.both(found) if len(found) == 2 else None
         if together:
-            return together, found
+            # one that is off is still that gesture, and not whatever its
+            # two hands would be read as apart
+            return (None, []) if together in self.off else (together, found)
         named = [(gestures.single(h, MIN_SCORE), h) for h in found]
+        named = [(None if name in self.off else name, h) for name, h in named]
         if len(named) == 2 and named[0][0] and named[0][0] == named[1][0]:
             return named[0][0], found
         # one hand making a gesture, whatever the other is doing
@@ -244,7 +341,7 @@ class Trigger:
 
 
 def stream(camera_path: str, watched, send, recogniser: Recogniser,
-           library: effects.Library, preferred) -> str | None:
+           library: effects.Library, preferred, settings: Settings) -> str | None:
     """One reading session: the camera is open from here to the return, and
     each finished frame goes to send() for as long as watched() says so.
     Returns None when the last reader left, SWITCH when preferred() names
@@ -260,7 +357,7 @@ def stream(camera_path: str, watched, send, recogniser: Recogniser,
         camera.set(cv2.CAP_PROP_FRAME_HEIGHT, HEIGHT)
         camera.set(cv2.CAP_PROP_FPS, FPS)
 
-        trigger = Trigger()
+        trigger = Trigger(settings.off)
         playing: list[tuple[effects.Effect, float]] = []
         handled = 0.0
         checked = time.monotonic()
@@ -270,17 +367,23 @@ def stream(camera_path: str, watched, send, recogniser: Recogniser,
             if not ok:
                 return f"{camera_path} stopped delivering frames"
             frame = fit(frame)
-            recogniser.offer(frame.copy())
+            looking = not SPOKEN.keys() <= trigger.off
+            if looking:
+                recogniser.offer(frame.copy())
+            if settings.behind:
+                frame = settings.behind.apply(frame)
 
             now = time.monotonic()
             if now - checked > RECHECK:
                 checked = now
+                settings.refresh()
+                trigger.off = settings.off
                 best = preferred()
                 if best and best != camera_path:
                     log(f"{best} is preferred; switching to it")
                     return SWITCH
             with recogniser.lock:
-                stamp, found = recogniser.result
+                stamp, found = recogniser.result if looking else (0.0, [])
             if stamp > handled:
                 handled = stamp
                 # one reaction at a time, as on a call two at once is noise
@@ -298,6 +401,8 @@ def stream(camera_path: str, watched, send, recogniser: Recogniser,
     finally:
         camera.release()
         recogniser.reset()
+        if settings.behind:
+            settings.behind.reset()
 
 
 def run() -> int:
@@ -319,11 +424,14 @@ def run() -> int:
     recogniser = Recogniser()
     recogniser.start()
     library = effects.Library(CACHE, HEIGHT)
+    settings = Settings()
+    tell_bar("")
     failed: dict[str, float] = {}
 
     def usable() -> list[str]:
         now = time.monotonic()
-        return [c for c in cameras() if now - failed.get(c, -COOLDOWN) >= COOLDOWN]
+        return [c for c in cameras(settings.get("CAMERAS").split())
+                if now - failed.get(c, -COOLDOWN) >= COOLDOWN]
 
     def preferred() -> str | None:
         return next(iter(usable()), None)
@@ -333,13 +441,16 @@ def run() -> int:
         # already there, waiting for one to arrive
         if not (out.wait(0) or out.wait(None)):
             continue
+        settings.refresh()
         problem = "no camera found"
         # down the list until one streams: an unplugged or busy camera
         # falls through to the next without the reader seeing a gap
         for camera in usable():
+            tell_bar(Path(camera).name.removeprefix("usb-").removesuffix("-video-index0")
+                     .replace("_", " "))
             outcome = stream(camera, lambda: out.wait(0),
                              lambda frame, *_: out.write(yuyv(frame)),
-                             recogniser, library, preferred)
+                             recogniser, library, preferred, settings)
             if outcome in (None, SWITCH):
                 break
             problem = outcome
@@ -347,24 +458,19 @@ def run() -> int:
             log(problem)
         else:
             out.write(yuyv(notice(problem)))
+            tell_bar(f"problem: {problem}")
             # tried again while someone is still watching: a camera may be
             # busy in another application, or about to be plugged in
             time.sleep(2)
             continue
         if outcome is None:
             log("no readers left; camera closed")
+            tell_bar("")
             # the last thing written is what the next reader sees first,
             # and it must not be a frame of whoever was on the last call
             out.write(idle)
 
 
-# The gestures by the names Settings uses. Plain ASCII: OpenCV's own font
-# is what draws them.
-SPOKEN = {
-    "Thumb_Up": "Thumbs up", "Thumb_Down": "Thumbs down", "Victory": "Peace sign",
-    "ILoveYou": "I love you", "Horns": "Horns", "OK": "OK", "Shaka": "Shaka",
-    "Heart": "Heart hands",
-}
 PREVIEW = "Camera reactions preview"
 
 
@@ -425,7 +531,8 @@ def preview() -> int:
         log("the preview needs a desktop to open its window on")
         return 1
     cv2.setNumThreads(1)
-    if not cameras():
+    settings = Settings()
+    if not cameras(settings.get("CAMERAS").split()):
         log("no camera found")
         return 1
     recogniser = Recogniser()
@@ -435,10 +542,12 @@ def preview() -> int:
     failed: set[str] = set()
 
     def preferred() -> str | None:
-        return next((c for c in cameras() if c not in failed), None)
+        return next((c for c in cameras(settings.get("CAMERAS").split())
+                     if c not in failed), None)
 
     while camera := preferred():
-        problem = stream(camera, window.open, window.send, recogniser, library, preferred)
+        problem = stream(camera, window.open, window.send, recogniser, library, preferred,
+                         settings)
         if problem is None:
             return 0
         if problem != SWITCH:

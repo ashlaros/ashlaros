@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does the installed ashlaros-reactions still start, and still see hands?
 
-    startup.py DIR      DIR holds thumb_up.jpg, victory.jpg and fist.jpg,
+    startup.py DIR      DIR holds thumb_up, victory, fist and portrait.jpg,
                         MediaPipe's own sample photos
 
 The service depends on OpenCV's TFLite importer, which changes under it: 5.1
@@ -18,6 +18,7 @@ import importlib.machinery
 import importlib.util
 import os
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path
@@ -58,6 +59,51 @@ def picture(photo: np.ndarray | None) -> np.ndarray:
     return frame
 
 
+def live(photos: dict[str, np.ndarray]):
+    """What Settings or the bar writes during a call reaches that call."""
+    folder = Path(tempfile.mkdtemp())
+    reactions.CONFIG = folder / "reactions.conf"
+    os.environ.pop("ASHLAROS_REACTIONS_BACKGROUND", None)
+    beach = np.full((reactions.HEIGHT, reactions.WIDTH, 3), (200, 120, 30), np.uint8)
+    cv2.imwrite(str(folder / "my beach.png"), beach)
+    logged: list[str] = []
+    reactions.log = logged.append
+    reactions.cv2.VideoCapture = camera(photos["thumb_up"])
+    steps = [
+        ('ASHLAROS_REACTIONS_PAUSED="1"', "paused"),
+        (f'ASHLAROS_REACTIONS_BACKGROUND="{folder}/my beach.png"', "image"),
+        ("", "room"),
+    ]
+    corners: dict[str, np.ndarray] = {}
+    reacted: dict[str, int] = {}
+    began = time.monotonic()
+    reactions.CONFIG.write_text(steps[0][0])
+    at = 0
+
+    def watched():
+        nonlocal at
+        now = int((time.monotonic() - began) / 4)
+        if now != at and now < len(steps):
+            at = now
+            reactions.CONFIG.write_text(steps[at][0])
+        return now < len(steps)
+
+    def send(frame, *_):
+        corners[steps[at][1]] = frame[40, 40].copy()
+        reacted[steps[at][1]] = sum(m.startswith("reaction:") for m in logged)
+
+    recogniser = reactions.Recogniser()
+    recogniser.start()
+    reactions.stream("stand-in", watched, send, recogniser,
+                     reactions.effects.Library(reactions.CACHE, reactions.HEIGHT),
+                     lambda: None, reactions.Settings())
+    check("switched off, a held thumb does nothing", reacted["paused"] == 0)
+    check("switched on during the call, it reacts", reacted["image"] > 0)
+    check("an image chosen during the call is shown",
+          bool((abs(corners["image"].astype(int) - beach[0, 0]) < 8).all()), str(corners["image"]))
+    check("and taken away again", bool((corners["room"] == 120).all()), str(corners["room"]))
+
+
 def recognition(photos: dict[str, np.ndarray]):
     """The networks answer what they are known to answer."""
     recogniser = reactions.hands.Hands(reactions.MODELS)
@@ -79,6 +125,59 @@ def recognition(photos: dict[str, np.ndarray]):
         world, g = found[0].world, reactions.gestures
         palm = 100 * float(np.linalg.norm(world[g.INDEX_MCP] - world[g.PINKY_MCP]))
         check("a palm measures like a palm", 4 < palm < 12, f"{palm:.1f} cm")
+
+
+def chosen(photos: dict[str, np.ndarray]):
+    """A gesture that is off does nothing, and leaves the others alone."""
+    recogniser = reactions.hands.Hands(reactions.MODELS)
+    trigger = reactions.Trigger(frozenset({"Thumb_Up"}))
+    for name, expected in (("thumb_up", None), ("victory", "Victory")):
+        recogniser.tracked = []
+        got, _ = trigger.pose(recogniser.process(photos[name]))
+        check(f"with thumbs up off, {name} is {expected}", got == expected, str(got))
+
+
+def blurred(photos: dict[str, np.ndarray]):
+    """The person stays sharp, the room does not, and in doubt nothing is."""
+    photo = photos["portrait"]
+    width = photo.shape[1]
+    frame = cv2.resize(photo[60:60 + width * 9 // 16], (reactions.WIDTH, reactions.HEIGHT))
+
+    def detail(picture, area):
+        return float(cv2.Laplacian(picture[area], cv2.CV_32F).std())
+
+    # in this photo: a flag on the left, the face in the middle
+    room, face = np.s_[100:600, 0:180], np.s_[80:400, 520:760]
+    blur = reactions.background.Background(reactions.MODELS)
+
+    first = blur.apply(frame.copy())
+    check("before the first mask everything is blurred",
+          detail(first, face) < 0.3 * detail(frame, face))
+    blur.start()
+    give_up = time.monotonic() + TIMEOUT
+    while blur.mask is None and time.monotonic() < give_up:
+        time.sleep(0.01)
+    out = blur.apply(frame.copy())
+    check("the face stays sharp", detail(out, face) > 0.8 * detail(frame, face),
+          f"{detail(out, face) / detail(frame, face):.0%} of the detail")
+    # against the picture blurred whole: a curtain has soft folds that no
+    # blur takes away, and those are not the room showing through
+    check("the room is blurred", detail(out, room) < 1.3 * detail(first, room)
+          and detail(out, room) < 0.3 * detail(frame, room),
+          f"{detail(out, room) / detail(frame, room):.0%} of the detail, "
+          f"{detail(first, room) / detail(frame, room):.0%} blurred whole")
+    beach = np.full_like(frame, (200, 120, 30))
+    placed = reactions.background.compose(frame, beach, blur.mask)
+    check("an image replaces the room", int(cv2.absdiff(placed, beach)[room].max()) < 8)
+    check("and leaves the face", int(cv2.absdiff(placed, frame)[200:380, 580:700].max()) < 8)
+    os.environ["ASHLAROS_REACTIONS_BACKGROUND"] = "/gone.jpg"
+    check("an image that is gone becomes a blur", reactions.Settings().behind.image is None)
+    blur.segment = lambda _: time.sleep(TIMEOUT)
+    blur.apply(frame.copy())
+    time.sleep(reactions.background.STALE + 0.1)
+    late = blur.apply(frame.copy())
+    check("when masks stop coming everything is blurred",
+          detail(late, face) < 0.3 * detail(frame, face))
 
 
 def drawing():
@@ -140,11 +239,16 @@ def service(photos: dict[str, np.ndarray]):
         if message.startswith("reaction:"):
             fired.set()
 
+    # with a background on, as the longer of the two paths through the loop
+    os.environ["ASHLAROS_REACTIONS_BACKGROUND"] = "blur"
+    # as RuntimeDirectory= in the unit gives it
+    os.environ["RUNTIME_DIRECTORY"] = tempfile.mkdtemp()
+    state = Path(os.environ["RUNTIME_DIRECTORY"]) / "state"
     reactions.log = log
     reactions.cv2.VideoCapture = camera(photos["thumb_up"])
     reactions.loopback.find_device = lambda: Path("/dev/null")
     reactions.loopback.Loopback = Loopback
-    reactions.cameras = lambda: ["stand-in"]
+    reactions.cameras = lambda _: ["stand-in"]
 
     # an exception in the recogniser's own thread would otherwise leave the
     # video running and only the reactions dead
@@ -158,6 +262,8 @@ def service(photos: dict[str, np.ndarray]):
     threading.excepthook = died
     threading.Thread(target=reactions.run, daemon=True).start()
     fired.wait(TIMEOUT)
+    check("the bar is told which camera is in use", state.exists()
+          and state.read_text() == "stand-in")
     over.set()
     check("the service runs", not crashed, ", ".join(crashed))
     check("a held thumb sets off a thumbs-up", "reaction: thumbs-up" in logged)
@@ -186,7 +292,7 @@ def preview(photos: dict[str, np.ndarray]):
 
     reactions.log = logged.append
     reactions.cv2.VideoCapture = camera(photos["victory"])
-    reactions.cameras = lambda: ["stand-in"]
+    reactions.cameras = lambda _: ["stand-in"]
     cv2.imshow, cv2.waitKey = imshow, wait_key
     try:
         status = reactions.preview()
@@ -200,15 +306,16 @@ def preview(photos: dict[str, np.ndarray]):
 def main() -> int:
     folder = Path(sys.argv[1])
     photos = {name: cv2.imread(str(folder / f"{name}.jpg"))
-              for name in ("thumb_up", "victory", "fist")}
+              for name in ("thumb_up", "victory", "fist", "portrait")}
     if any(photo is None for photo in photos.values()):
         print(f"no sample photos in {folder}", file=sys.stderr)
         return 2
     print(f"OpenCV {cv2.__version__}")
     # the service first: it is the one users notice, and it shows a crash
     # as they would meet it
-    for part in (lambda: service(photos), lambda: preview(photos),
-                 lambda: recognition(photos), drawing):
+    for part in (lambda: service(photos), lambda: preview(photos), lambda: live(photos),
+                 lambda: recognition(photos), lambda: chosen(photos),
+                 lambda: blurred(photos), drawing):
         try:
             part()
         # one break must not hide the next

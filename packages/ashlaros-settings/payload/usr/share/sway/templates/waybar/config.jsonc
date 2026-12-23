@@ -28,6 +28,7 @@
     // indicators read now and then sit in group/more, behind a chevron
     // that slides them out while the pointer is over it.
     "modules-right": [
+        "custom/camera",
         "custom/github",
         "group/more",
         // "temperature",
@@ -291,6 +292,19 @@
         "on-click": "xdg-open https://github.com/notifications && sleep 30 && waybar-signal github",
         "on-click-right": "waybar-signal github",
         "signal": 4
+    },
+    "custom/camera": {
+        // there only while an application is using the AshlarOS Camera; the
+        // service says when that starts and stops. No click changes the
+        // background by itself: a slip would show the room to the call
+        "interval": "once",
+        "tooltip": true,
+        "return-type": "json",
+        "format": "{}",
+        "exec": "/usr/share/sway/scripts/camera.sh status",
+        "on-click": "/usr/share/sway/scripts/camera.sh menu",
+        "on-click-right": "/usr/share/sway/scripts/camera.sh toggle-reactions",
+        "signal": 19
     },
     "custom/playerctl": {
         "interval": "once",
