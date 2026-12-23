@@ -1,0 +1,40 @@
+name: reactions
+
+# Whether ashlaros-reactions still starts on Arch as it is today.
+#
+# On a schedule because what breaks it is not a commit here: OpenCV 5.1
+# dropped a constant the service named, and it crashed at startup from
+# 2026-11-07 until someone read the code on 2026-12-23. Nothing in the
+# package had changed, so no push would have found it.
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  push:
+    branches: [main]
+    paths:
+      - packages/ashlaros-reactions/**
+      - test/reactions/**
+      - .github/workflows/reactions.yml
+  pull_request:
+    paths:
+      - packages/ashlaros-reactions/**
+      - test/reactions/**
+      - .github/workflows/reactions.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reactions-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  startup:
+    runs-on: ubuntu-latest
+    container: archlinux:base-devel
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: it installs, starts and answers a thumbs-up
+        run: test/reactions/ci.sh

@@ -15,6 +15,7 @@ screenshots/  the headless capture that photographs the desktop
 worker/       cloudflare worker serving the repository and the ISOs from R2
 scripts/      publish tooling for the repository
 test/vm/      boots a published ISO under QEMU and drives the installer
+test/reactions/  starts camera reactions on current Arch, with a stand-in camera
 ```
 
 ## Building
