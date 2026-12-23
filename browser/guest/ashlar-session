@@ -1,0 +1,54 @@
+#!/bin/bash
+# The desktop session of the browser machine. /run/user/1000/ready appears
+# once it is worth saving.
+export WLR_BACKENDS=headless,libinput WLR_RENDERER=pixman WLR_HEADLESS_OUTPUTS=1
+export LIBSEAT_BACKEND=seatd SEATD_VTBOUND=0
+# no GPU, so GTK must not look for one
+export GSK_RENDERER=cairo
+
+say() { read -r up _ </proc/uptime; echo "[$up] $*"; }
+
+sway &
+until SWAYSOCK=$(compgen -G '/run/user/1000/sway-ipc.*') && [ -S "$SWAYSOCK" ]; do sleep .2; done
+WAYLAND_DISPLAY=$(cd /run/user/1000 && compgen -G 'wayland-?')
+export SWAYSOCK WAYLAND_DISPLAY
+say "sway is up"
+swaymsg "output * mode ${SCREEN:-1280x720}"
+ashlar-screen &
+/usr/share/sway/scripts/waybar.sh &
+
+# wait until the processors have been idle for a few seconds
+settle() {
+    local quiet=0 user nice system before after
+    for _ in {1..100}; do
+        read -r _ user nice system _ </proc/stat; before=$((user + nice + system))
+        sleep 1
+        read -r _ user nice system _ </proc/stat; after=$((user + nice + system))
+        if ((after - before < 20)); then quiet=$((quiet + 1)); else quiet=0; fi
+        ((quiet >= 3)) && return
+    done
+    say "never settled"
+}
+
+# The first shell builds the completion and prompt caches, which takes far
+# longer here than on a real machine. Better now than when a visitor waits.
+zsh -ic exit </dev/null >/dev/null 2>&1
+zsh -fc 'zcompile -R ~/.config/zsh/.zcompdump'
+settle
+# after the theme has set the fonts, which foot reads once
+ashlar-shell --serve &
+foot --server --override=shell=/usr/local/bin/ashlar-shell &
+until [ -S "$XDG_RUNTIME_DIR/foot-$WAYLAND_DISPLAY.sock" ]; do sleep .2; done
+# only now: the theme writes the wallpaper more than once while it starts, and
+# one that is replaced while it loads is not shown
+swaymsg "output * bg $HOME/.config/sway/generated_background.svg fill"
+footclient &
+settle
+# Nothing here needs these again, and all of it would be downloaded: the image
+# loader that waits around after drawing the wallpaper, and the portals, which
+# D-Bus starts again for whatever asks.
+pkill -f /usr/lib/glycin-loaders/
+pkill -f /usr/lib/xdg-de; pkill -f /usr/lib/xdg-document; pkill -f /usr/lib/xdg-permission
+say "ready"
+touch /run/user/1000/ready
+wait

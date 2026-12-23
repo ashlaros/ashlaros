@@ -1,0 +1,28 @@
+#!/bin/bash
+# PID 1 of the browser machine: just enough to run one desktop session. There
+# is no systemd here, as in the screenshot container.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/bin HOME=/root LANG=C.UTF-8
+/usr/lib/kw/rc
+read -r id </proc/sys/kernel/random/uuid && echo "${id//-/}" >/etc/machine-id
+/usr/bin/kwbox tty serve </dev/null &
+
+{
+    install -d /run/dbus
+    install -d -m 700 -o ashlar -g ashlar /run/user/1000
+    dbus-daemon --system --fork
+    # libinput finds the keyboard and pointer through udev
+    /usr/lib/systemd/systemd-udevd --daemon
+    udevadm trigger --action=add --subsystem-match=input
+    udevadm settle -t 20
+    SEATD_VTBOUND=0 seatd -u ashlar &
+    cd /home/ashlar || exit
+    chown ashlar /dev/fb0
+    setpriv --reuid=ashlar --regid=ashlar --init-groups \
+        env HOME=/home/ashlar USER=ashlar SHELL=/bin/zsh \
+        XDG_RUNTIME_DIR=/run/user/1000 XDG_CONFIG_HOME=/home/ashlar/.config \
+        XDG_CURRENT_DESKTOP=sway XDG_SESSION_TYPE=wayland \
+        dbus-run-session -- /usr/local/bin/ashlar-session
+} >/run/session.log 2>&1 &
+
+# reap orphans, for good
+while :; do wait -n || sleep 1; done
