@@ -136,6 +136,11 @@ def main():
     q.key("ret")
     here = advance(q, here)
 
+    # screen 1b: time zone, the network's answer or a guess preselected
+    q.shot("step-1b-timezone")
+    q.key("ret")
+    here = advance(q, here)
+
     # screen 2: user. The username has a default, the passwords do not.
     q.shot("step-2-user")
     q.key("ret")

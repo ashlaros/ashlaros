@@ -1,6 +1,6 @@
 # The VM harness
 
-Boots an AshlarOS ISO under QEMU, drives the installer through its four
+Boots an AshlarOS ISO under QEMU, drives the installer through its five
 screens, and lets you type commands on the installed system and take
 pictures of the result.
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # AshlarOS install configurator.
 #
-# Four screens plus a confirmation, each with its default preselected, so
+# Five screens plus a confirmation, each with its default preselected, so
 # Enter through every one installs. Produces the two JSON files
 # archinstall reads (user_configuration.json, user_credentials.json) plus
 # the AshlarOS-specific bits the orchestrator needs, and hands off to
@@ -123,8 +123,8 @@ hint() { gum style --faint --padding "0 0 0 $PADDING_LEFT" "$@"; }
 
 # The questions, in the order they are asked, for the strip under every
 # header. The Wi-Fi step joins it only when network_form is going to ask.
-STEPS=(keyboard account encryption disk install)
-declare -A STEP_LABELS=([keyboard]=Keyboard [network]=Network [account]=Account
+STEPS=(keyboard timezone account encryption disk install)
+declare -A STEP_LABELS=([keyboard]=Keyboard [network]=Network [timezone]="Time zone" [account]=Account
   [encryption]=Encryption [disk]=Disk [install]=Install)
 
 # One header for every screen: the logo, "Install" and the screen's own
@@ -257,9 +257,6 @@ locale_keymap_form() {
   fi
 
   apply_keymap
-
-  timezone=$(timedatectl show --property=Timezone --value 2>/dev/null)
-  [[ -n $timezone ]] || timezone="UTC"
 }
 
 # Type the rest of this form on the chosen keymap. The next screen asks for
@@ -450,6 +447,92 @@ wifi_connect() {
     [[ -n $output ]] && hint "$output"
     gum confirm --affirmative "Try again" --negative "Install offline" "" || return 0
   done
+}
+
+# STEP 1c: TIME ZONE
+
+# Asked rather than read off the live system, which is what this did: the
+# install medium runs on UTC, so every machine it installed did too.
+#
+# The answer offered first comes from our own worker, the one geoip.sh asks
+# on the installed desktop: Cloudflare tells it roughly where a request came
+# from, and it keeps nothing. Without a network, the language and keyboard
+# are what is left to go on.
+timezone_form() {
+  step timezone "Time zone"
+
+  local why="picked earlier" guess row_guess other choice
+  # empty on the first pass; "Start over" keeps what was picked
+  guess=$timezone
+  if [[ -z $guess ]]; then
+    guess=$(network_timezone) && why="from your network connection"
+  fi
+  if [[ -z $guess ]]; then
+    guess=$(region_timezone) && why="from your language and keyboard"
+  fi
+  [[ -n $guess ]] || { guess="UTC"; why="could not tell where you are"; }
+
+  row_guess=$(row guess "$guess" "  $why")
+  other=$(row other "Other…" "  pick from the list")
+  choice=$(gum choose --label-delimiter="|" --header "Time zone" \
+    "$row_guess" "$other") || abort
+
+  timezone=$guess
+  [[ $choice == other ]] || return 0
+
+  # Enter on a search that matches nothing submits it, so ask until the
+  # answer is a zone
+  local header="Time zone"
+  while true; do
+    timezone=$(timedatectl list-timezones 2>/dev/null |
+      gum filter --header "$header" --placeholder "type to filter, e.g. Berlin") || abort
+    timezone_exists "$timezone" && return 0
+    header="Time zone: nothing matched, try again"
+  done
+}
+
+# Whether a name is a zone this system has. The one from the network is
+# written into the install, so it is checked rather than trusted.
+timezone_exists() {
+  [[ $1 =~ ^[A-Za-z0-9_+-]+(/[A-Za-z0-9_+-]+)*$ && -f /usr/share/zoneinfo/$1 ]]
+}
+
+timezone_lookup() {
+  curl -fsS --max-time 5 "${ASHLAROS_GEO_URL:-https://ashlaros.download/geo}" 2>/dev/null |
+    jq -r '.timezone // empty' 2>/dev/null
+}
+
+# The zone the network says, or failure. Looked up in the background from
+# the start, so the screen that needs it does not open on a wait; asked
+# again only when the network came up after that, through Wi-Fi.
+network_timezone() {
+  local zone=""
+  if [[ -n $TIMEZONE_PID ]]; then
+    # a child of the main shell, which `wait` in this subshell cannot reach
+    while kill -0 "$TIMEZONE_PID" 2>/dev/null; do sleep 0.1; done
+    zone=$(cat "$TIMEZONE_FILE" 2>/dev/null)
+  elif online; then
+    zone=$(timezone_lookup)
+  fi
+  # UTC is the worker's own "do not know"
+  [[ $zone != UTC ]] && timezone_exists "$zone" && printf '%s' "$zone"
+}
+
+# The zone of the country the locale names, or failing that the keyboard:
+# en_US is the default here and says nothing about where anyone is. Only
+# for a country with few zones, where the first listed is the capital's -
+# for the US, Canada or Russia it would be a coin toss.
+region_timezone() {
+  local country
+  if [[ $locale != en_US* && $locale =~ _([A-Z]{2}) ]]; then
+    country=${BASH_REMATCH[1]}
+  else
+    country=${xkb_layout^^}
+  fi
+  awk -v want="$country" '
+    $1 == want { if (!count++) zone = $3 }
+    END { if (count < 1 || count > 3) exit 1; printf "%s", zone }
+  ' /usr/share/zoneinfo/zone.tab 2>/dev/null
 }
 
 # STEP 2: USER
@@ -947,6 +1030,8 @@ username=""
 # "Erase disk (btrfs)" as its keyboard layout and the desktop fell back
 # to us
 xkb_layout=""
+# set by timezone_form, and kept across "Start over"
+timezone=""
 autologin=true
 encrypt=true
 # asked in tpm_unlock_form; none means the passphrase is the only key, and
@@ -963,17 +1048,26 @@ wifi_passphrase=""
 # with a wireless card. Decided once, so the strip does not change length
 # between two screens.
 if ! online && wireless_device >/dev/null; then
-  STEPS=(keyboard network account encryption disk install)
+  STEPS=(keyboard network timezone account encryption disk install)
+fi
+
+TIMEZONE_PID=""
+TIMEZONE_FILE=""
+if online && TIMEZONE_FILE=$(mktemp); then
+  timezone_lookup >"$TIMEZONE_FILE" &
+  TIMEZONE_PID=$!
 fi
 
 while true; do
   locale_keymap_form
   network_form
+  timezone_form
   user_form
   encryption_form
   disk_form
   confirm_form && break
 done
+[[ -z $TIMEZONE_FILE ]] || rm -f "$TIMEZONE_FILE"
 
 write_config
 
