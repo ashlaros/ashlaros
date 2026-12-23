@@ -1,0 +1,67 @@
+name: browser
+
+# The desktop at ashlaros.download/try. See browser/README.md.
+
+on:
+  schedule:
+    # it installs from the published repositories, so it ages without a push
+    - cron: '0 6 * * 1'
+  push:
+    branches: [main]
+    paths:
+      - browser/**
+      - .github/workflows/browser.yml
+  # build-packages dispatches this once the packages it built are published;
+  # started by the same push, it would show the previous ones
+  workflow_dispatch:
+
+concurrency:
+  group: browser
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      WORK: ${{ github.workspace }}/work
+      CHROMIUM: google-chrome
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
+      - name: install the desktop
+        run: browser/build.sh "$WORK" root
+      - name: pack the disk
+        run: browser/build.sh "$WORK" disk
+      - name: start it once and save it
+        run: browser/build.sh "$WORK" snapshot
+      - name: visit it
+        run: |
+          node browser/serve.mjs "$WORK" 8930 >serve.log &
+          node browser/test/drive.mjs http://localhost:8930/ shots/built
+          tail -1 serve.log
+      - name: publish it
+        env:
+          R2_ENDPOINT: ${{ secrets.R2_ENDPOINT }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ashlaros-iso
+        run: |
+          mise run install
+          python3 browser/upload.py "$WORK"
+      - name: visit it where it is published
+        # the headers and the compression are the worker's there
+        run: node browser/test/drive.mjs https://ashlaros.download/try shots/live
+      - name: keep the pictures and the session's log
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: browser
+          path: |
+            shots
+            work/out/session.log
+          if-no-files-found: warn
+          retention-days: 7

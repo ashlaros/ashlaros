@@ -149,7 +149,10 @@ export async function serveObject(request, bucket, key, extraHeaders = {}) {
   // check above must be answered 200 with the whole object, and saying
   // 206 there would tell the client its stale offsets were honoured.
   const status = object.body ? (ranged ? 206 : 200) : 304;
-  return new Response(request.method === 'HEAD' ? null : object.body, { status, headers });
+  // An object stored compressed says so in its metadata. Without `manual` the
+  // runtime takes the body for plain and compresses it a second time.
+  const encodeBody = headers.has('content-encoding') ? 'manual' : 'automatic';
+  return new Response(request.method === 'HEAD' ? null : object.body, { status, headers, encodeBody });
 }
 
 /**

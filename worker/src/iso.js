@@ -8,6 +8,7 @@
 
 import { escapeHtml, html, humanSize, json, page } from './serve.js';
 import { collect, record } from './stats.js';
+import { PREFIX as TRY } from './try.js';
 
 // Named, like every other page. It was a bare "AshlarOS", which is the
 // landing page's title - two different pages with the same tab.
@@ -197,7 +198,9 @@ export const site = {
 
   // no arch trees here: every key is <version>/<file>, and an unknown one
   // simply misses in the bucket
-  resolveKey: (path) => path,
+  // - except the browser desktop, which shares the bucket and has a site of
+  // its own
+  resolveKey: (path) => (path.startsWith(TRY) ? null : path),
 
   // latest/ holds a version string, not an image; the handler redirects
   isAlias,
@@ -231,6 +234,7 @@ export const site = {
 
     const byVersion = new Map();
     for (const object of objects) {
+      if (object.key.startsWith(TRY)) continue;
       const version = versionOf(object.key);
       if (!version) continue;
       // latest/ holds a pointer to a version already listed below, not an

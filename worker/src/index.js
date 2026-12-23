@@ -19,17 +19,20 @@ import { geo } from './geo.js';
 import { archiveMonth, closedMonth } from './stats.js';
 import { site as isoSite } from './iso.js';
 import { site as packagesSite } from './packages.js';
+import { site as trySite } from './try.js';
 
 const SITES = {
   packages: packagesSite,
   iso: isoSite,
+  try: trySite,
 };
 
 /**
  * Which site a path belongs to, or null for the docs.
  *
  * The first segment and nothing else: /packages/x86_64/... is the
- * repository, /iso/latest/... is the downloads, and everything else -
+ * repository, /iso/latest/... is the downloads, /try is the desktop in a
+ * browser tab (kept in the downloads' bucket), and everything else -
  * including / and /privacy - is the static site.
  */
 export function siteFor(pathname) {

@@ -180,3 +180,6 @@ test/vm/run.sh install
 
 See [test/vm/README.md](test/vm/README.md); it takes about 35 minutes,
 because there is no KVM inside the container.
+
+The desktop in a browser tab, at `/try`, is built and tested from `browser/`;
+see [browser/README.md](browser/README.md).

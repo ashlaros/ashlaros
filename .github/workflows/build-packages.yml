@@ -164,3 +164,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run screenshots.yml --repo "${{ github.repository }}" --ref main
+
+  # And the desktop at /try, which is installed from the published packages
+  # as well.
+  browser:
+    needs: verify
+    if: always() && needs.verify.result == 'success' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: rebuild the browser desktop from the packages just published
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run browser.yml --repo "${{ github.repository }}" --ref main
