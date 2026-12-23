@@ -46,6 +46,41 @@ _rebuild_initramfs_for_fsck() {
     echo "  mkinitcpio -P failed; run it by hand to see why"
 }
 
+# A TPM + PIN install wired the keyring to the key name "tpm2-pin", but
+# systemd-cryptsetup caches the PIN as "luks2-pin", so the keyring stayed
+# locked. The installer writes both now. The old line is there only where
+# the PIN is the user's password, which is the one case it may be passed on.
+#
+# The count in the line above says how many lines the greeter skips, so it
+# grows with them. Anything not exactly as the installer or the README wrote
+# it is left alone.
+_unlock_keyring_with_pin() {
+  local pam=/etc/pam.d/greetd tmp
+  grep -q 'keyname=tpm2-pin' "$pam" 2>/dev/null || return 0
+  grep -q 'keyname=luks2-pin' "$pam" && return 0
+  tmp=$(mktemp "$pam.XXXXXX") || return 0
+  if awk '
+    { line[NR] = $0 }
+    END {
+      for (i = 1; i <= NR; i++) {
+        if (line[i] ~ /^session +\[success=2 default=ignore\] pam_succeed_if\.so quiet uid < 1000$/ &&
+            line[i + 1] ~ /^session +optional +pam_fde_boot_pw\.so inject_for=gkr keyname=tpm2-pin$/) {
+          sub(/success=2/, "success=3", line[i])
+          pin = line[i + 1]
+          sub(/tpm2-pin/, "luks2-pin", pin)
+          line[i] = line[i] "\n" pin
+          done = 1
+        }
+        print line[i]
+      }
+      exit !done
+    }' "$pam" >"$tmp"; then
+    chmod --reference="$pam" "$tmp" && mv -- "$tmp" "$pam" &&
+      echo "  the disk PIN now unlocks the keyring at automatic login"
+  fi
+  rm -f "$tmp"
+}
+
 post_install() {
   _mask_unused_networkd
 }
@@ -53,4 +88,5 @@ post_install() {
 post_upgrade() {
   _mask_unused_networkd
   _rebuild_initramfs_for_fsck
+  _unlock_keyring_with_pin
 }

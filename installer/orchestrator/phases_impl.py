@@ -1240,10 +1240,13 @@ def _unlock_keyring_at_login(ctx: InstallContext) -> None:
     # PCR 7 moves with every Secure Boot or dbx change, and each boot after
     # that falls back to the passphrase, which this then passes on.
     #
-    # TPM + PIN caches the PIN as "tpm2-pin" instead. Passed on only when
+    # TPM + PIN caches the PIN instead, as "luks2-pin": systemd-cryptsetup
+    # tries libcryptsetup's token plugins before anything TPM-specific, and
+    # that is the name it asks under. "tpm2-pin" is the name on the path it
+    # falls back to when the plugins are missing. Passed on only when
     # the PIN IS the password: otherwise the first autologin would create
     # the login keyring with the PIN, which a password login and `passwd`
-    # could never open again. Both keys never hold different values then,
+    # could never open again. The keys never hold different values then,
     # so which module line runs last does not matter.
     if ctx.autologin and ctx.encrypt:
         injections = []
@@ -1254,9 +1257,10 @@ def _unlock_keyring_at_login(ctx: InstallContext) -> None:
             and pin == ctx.user_credentials.get("encryption_password")
         )
         if pin_is_password:
-            injections.append(
-                "session    optional     pam_fde_boot_pw.so inject_for=gkr keyname=tpm2-pin"
-            )
+            injections += [
+                f"session    optional     pam_fde_boot_pw.so inject_for=gkr keyname={name}"
+                for name in ("luks2-pin", "tpm2-pin")
+            ]
         injections.append("session    optional     pam_fde_boot_pw.so inject_for=gkr")
         _insert_pam_lines_before_session(
             pam_dir / "greetd",

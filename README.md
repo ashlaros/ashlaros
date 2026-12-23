@@ -97,11 +97,11 @@ sudo pacman -S pam_fde_boot_pw
 sudo sed -i '0,/^session/s//session    [success=1 default=ignore] pam_succeed_if.so quiet uid < 1000\nsession    optional     pam_fde_boot_pw.so inject_for=gkr\nsession/' /etc/pam.d/greetd
 ```
 
-With TPM + PIN where the PIN is your password, add the PIN's line as well,
-and skip both for the greeter:
+With TPM + PIN where the PIN is your password, add the PIN's lines as well,
+and skip all three for the greeter:
 
 ```sh
-sudo sed -i 's/^session    \[success=1 default=ignore\] pam_succeed_if.so/session    [success=2 default=ignore] pam_succeed_if.so/; /pam_fde_boot_pw.so inject_for=gkr$/i session    optional     pam_fde_boot_pw.so inject_for=gkr keyname=tpm2-pin' /etc/pam.d/greetd
+sudo sed -i 's/^session    \[success=1 default=ignore\] pam_succeed_if.so/session    [success=3 default=ignore] pam_succeed_if.so/; /pam_fde_boot_pw.so inject_for=gkr$/i session    optional     pam_fde_boot_pw.so inject_for=gkr keyname=luks2-pin\nsession    optional     pam_fde_boot_pw.so inject_for=gkr keyname=tpm2-pin' /etc/pam.d/greetd
 ```
 
 ## Download stats
