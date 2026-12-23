@@ -270,6 +270,10 @@ Hold the gesture for half a second:
 | 🤙 shaka | a shaka bubble | a shaka bubble |
 | 🫶 heart hands | | hearts |
 
+**Try it** in the same entry shows your camera in a window with the
+reactions on it, and names the gesture it sees. It works before the feature
+is turned on, and nothing but you sees the picture.
+
 Holding a gesture longer does not repeat it; lower your hand and raise it
 again for another. An open palm, a fist or a pointing finger do nothing on
 their own, so talking with your hands does not set anything off. There is

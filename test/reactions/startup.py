@@ -16,6 +16,7 @@ the program as shipped.
 
 import importlib.machinery
 import importlib.util
+import os
 import sys
 import threading
 import time
@@ -90,11 +91,10 @@ def drawing():
         check(f"{name} draws", bool((frame != blank).any()))
 
 
-def service(photos: dict[str, np.ndarray]):
-    """run() as the unit starts it: a reader arrives, a thumb goes up."""
-    empty, thumb = picture(None), picture(photos["thumb_up"])
-    logged: list[str] = []
-    fired, written, crashed = threading.Event(), [], []
+def camera(photo: np.ndarray):
+    """A stand-in for cv2.VideoCapture: nobody for a second, then the photo,
+    for as long as it takes."""
+    empty, shown = picture(None), picture(photo)
 
     class Camera:
         def __init__(self, *_):
@@ -112,8 +112,15 @@ def service(photos: dict[str, np.ndarray]):
         def read(self):
             time.sleep(1 / FPS)
             self.frames += 1
-            # nobody for a second, then the thumb, for as long as it takes
-            return True, (empty if self.frames < FPS else thumb).copy()
+            return True, (empty if self.frames < FPS else shown).copy()
+
+    return Camera
+
+
+def service(photos: dict[str, np.ndarray]):
+    """run() as the unit starts it: a reader arrives, a thumb goes up."""
+    logged: list[str] = []
+    fired, over, written, crashed = threading.Event(), threading.Event(), [], []
 
     class Loopback:
         def __init__(self, _device, width, height, _fps):
@@ -123,6 +130,8 @@ def service(photos: dict[str, np.ndarray]):
             written.append(len(frame) == self.size)
 
         def wait(self, _timeout):
+            if over.is_set():
+                raise SystemExit
             return 1
 
     def log(message):
@@ -132,7 +141,7 @@ def service(photos: dict[str, np.ndarray]):
             fired.set()
 
     reactions.log = log
-    reactions.cv2.VideoCapture = Camera
+    reactions.cv2.VideoCapture = camera(photos["thumb_up"])
     reactions.loopback.find_device = lambda: Path("/dev/null")
     reactions.loopback.Loopback = Loopback
     reactions.cameras = lambda: ["stand-in"]
@@ -140,6 +149,8 @@ def service(photos: dict[str, np.ndarray]):
     # an exception in the recogniser's own thread would otherwise leave the
     # video running and only the reactions dead
     def died(args):
+        if args.exc_type is SystemExit:
+            return
         crashed.append(repr(args.exc_value))
         sys.__excepthook__(args.exc_type, args.exc_value, args.exc_traceback)
         fired.set()
@@ -147,9 +158,43 @@ def service(photos: dict[str, np.ndarray]):
     threading.excepthook = died
     threading.Thread(target=reactions.run, daemon=True).start()
     fired.wait(TIMEOUT)
+    over.set()
     check("the service runs", not crashed, ", ".join(crashed))
     check("a held thumb sets off a thumbs-up", "reaction: thumbs-up" in logged)
     check("video comes out", len(written) > FPS and all(written), f"{len(written)} frames")
+
+
+def preview(photos: dict[str, np.ndarray]):
+    """--try: a window opens, reacts, and ends when it is closed."""
+    os.environ["QT_QPA_PLATFORM"] = "offscreen"
+    os.environ["WAYLAND_DISPLAY"] = "stand-in"
+    logged: list[str] = []
+    shown: list[np.ndarray] = []
+    give_up = time.monotonic() + TIMEOUT
+    show, key = cv2.imshow, cv2.waitKey
+
+    def imshow(window, frame):
+        shown.append(frame)
+        show(window, frame)
+
+    def wait_key(delay):
+        key(delay)
+        if any(m.startswith("reaction:") for m in logged) or time.monotonic() > give_up:
+            # closed by the window manager, not Esc: the harder of the two
+            cv2.destroyWindow(reactions.PREVIEW)
+        return -1
+
+    reactions.log = logged.append
+    reactions.cv2.VideoCapture = camera(photos["victory"])
+    reactions.cameras = lambda: ["stand-in"]
+    cv2.imshow, cv2.waitKey = imshow, wait_key
+    try:
+        status = reactions.preview()
+    finally:
+        cv2.imshow, cv2.waitKey = show, key
+    check("the preview closes cleanly", status == 0, ", ".join(logged))
+    check("the preview reacts to a peace sign", "reaction: balloons" in logged)
+    check("the preview shows the picture", len(shown) > FPS, f"{len(shown)} frames")
 
 
 def main() -> int:
@@ -162,7 +207,8 @@ def main() -> int:
     print(f"OpenCV {cv2.__version__}")
     # the service first: it is the one users notice, and it shows a crash
     # as they would meet it
-    for part in (lambda: service(photos), lambda: recognition(photos), drawing):
+    for part in (lambda: service(photos), lambda: preview(photos),
+                 lambda: recognition(photos), drawing):
         try:
             part()
         # one break must not hide the next

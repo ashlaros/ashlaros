@@ -3989,7 +3989,7 @@ reactions_entry() {
     else
       entries+=("Turn on")
     fi
-    entries+=("Put a camera first")
+    entries+=("Try it" "Put a camera first")
     ((${#order[@]})) && entries+=("Back to automatic")
     entries+=("Back")
 
@@ -4018,6 +4018,20 @@ reactions_entry() {
         systemctl --user disable --now "$REACTIONS_UNIT" >/dev/null 2>&1
         say "Off. The AshlarOS Camera stays listed but shows nothing."
         pause
+        ;;
+      "Try it")
+        # the program's own preview, straight from the camera: it needs
+        # neither the service nor the virtual camera, so this answers
+        # "does it see my hands" before anything is turned on
+        screen "Camera reactions"
+        say "Opening your camera in a window. Hold up a gesture; the bar under"
+        say "the picture fills while you hold it. Esc or q closes the window."
+        local why
+        if ! why=$(ashlaros-reactions --try 2>&1 >/dev/null); then
+          echo
+          oops "The preview stopped: ${why##*$'\n'}"
+          pause
+        fi
         ;;
       "Put a camera first")
         screen "Camera reactions"

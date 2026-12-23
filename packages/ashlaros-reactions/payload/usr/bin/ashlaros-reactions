@@ -15,6 +15,7 @@ better one plugged in mid-call takes over, and unplugging it falls back
 to the next - the call keeps the same virtual camera throughout.
 
     ashlaros-reactions            run, as ashlaros-reactions.service does
+    ashlaros-reactions --try      show the camera in a window, and what is seen
     ashlaros-reactions IMAGE...   print the gestures found in still images
 """
 
@@ -242,9 +243,10 @@ class Trigger:
         return effects.DOUBLE[name] if double else effects.SINGLE[name], x, y
 
 
-def stream(camera_path: str, out: loopback.Loopback, recogniser: Recogniser,
+def stream(camera_path: str, watched, send, recogniser: Recogniser,
            library: effects.Library, preferred) -> str | None:
-    """One reading session: the camera is open from here to the return.
+    """One reading session: the camera is open from here to the return, and
+    each finished frame goes to send() for as long as watched() says so.
     Returns None when the last reader left, SWITCH when preferred() names
     a better camera than this one, or why the camera failed."""
     camera = cv2.VideoCapture(camera_path, cv2.CAP_V4L2)
@@ -263,7 +265,7 @@ def stream(camera_path: str, out: loopback.Loopback, recogniser: Recogniser,
         handled = 0.0
         checked = time.monotonic()
         log(f"streaming from {camera_path}")
-        while out.wait(0):
+        while watched():
             ok, frame = camera.read()
             if not ok:
                 return f"{camera_path} stopped delivering frames"
@@ -291,7 +293,7 @@ def stream(camera_path: str, out: loopback.Loopback, recogniser: Recogniser,
             for effect, start in playing:
                 effect.draw(frame, now - start)
             playing = [(e, s) for e, s in playing if now - s < e.length]
-            out.write(yuyv(frame))
+            send(frame, found, trigger)
         return None
     finally:
         camera.release()
@@ -335,7 +337,9 @@ def run() -> int:
         # down the list until one streams: an unplugged or busy camera
         # falls through to the next without the reader seeing a gap
         for camera in usable():
-            outcome = stream(camera, out, recogniser, library, preferred)
+            outcome = stream(camera, lambda: out.wait(0),
+                             lambda frame, *_: out.write(yuyv(frame)),
+                             recogniser, library, preferred)
             if outcome in (None, SWITCH):
                 break
             problem = outcome
@@ -352,6 +356,96 @@ def run() -> int:
             # the last thing written is what the next reader sees first,
             # and it must not be a frame of whoever was on the last call
             out.write(idle)
+
+
+# The gestures by the names Settings uses. Plain ASCII: OpenCV's own font
+# is what draws them.
+SPOKEN = {
+    "Thumb_Up": "Thumbs up", "Thumb_Down": "Thumbs down", "Victory": "Peace sign",
+    "ILoveYou": "I love you", "Horns": "Horns", "OK": "OK", "Shaka": "Shaka",
+    "Heart": "Heart hands",
+}
+PREVIEW = "Camera reactions preview"
+
+
+class Preview:
+    """The picture a call would get, in a window, with what is recognised
+    written under it. Mirrored, as a call shows you yourself."""
+
+    def __init__(self):
+        cv2.namedWindow(PREVIEW, cv2.WINDOW_NORMAL | cv2.WINDOW_KEEPRATIO | cv2.WINDOW_GUI_NORMAL)
+        self.sized = False
+
+    def open(self) -> bool:
+        """Whether the window is still wanted; also what keeps it drawn."""
+        if cv2.waitKey(1) & 0xFF in (27, ord("q")):
+            return False
+        try:
+            return cv2.getWindowProperty(PREVIEW, cv2.WND_PROP_VISIBLE) >= 1
+        except cv2.error:
+            # closing the last window takes Qt's side of it away, and
+            # asking after it then is an error rather than a no
+            return False
+
+    def send(self, frame: np.ndarray, found: list[hands.Hand], trigger: Trigger):
+        for hand in found:
+            for x, y in hand.pixels:
+                cv2.circle(frame, (round(x), round(y)), 4, (113, 204, 46), -1, cv2.LINE_AA)
+        frame = cv2.flip(frame, 1)
+
+        name, asking = trigger.pose(found)
+        held = 0.0
+        if name:
+            text = SPOKEN[name] + (", both hands" if len(asking) == 2 and name != "Heart" else "")
+            if (name, len(asking) == 2) in trigger.spent:
+                text += " - lower your hand to do it again"
+            else:
+                held = min(1.0, (time.monotonic() - trigger.since.get(name, np.inf)) / HOLD)
+        else:
+            text = "Hand seen, no gesture" if found else "Hold up a hand"
+        cv2.rectangle(frame, (0, HEIGHT - 64), (WIDTH, HEIGHT), (24, 24, 24), -1)
+        # fills up while a gesture is held; full is when it goes off
+        if held > 0:
+            cv2.rectangle(frame, (0, HEIGHT - 70), (round(WIDTH * held), HEIGHT - 64),
+                          (113, 204, 46), -1)
+        cv2.putText(frame, text, (24, HEIGHT - 22), cv2.FONT_HERSHEY_SIMPLEX, 1.0,
+                    (235, 235, 235), 2, cv2.LINE_AA)
+        cv2.imshow(PREVIEW, frame)
+        if not self.sized:
+            # only once there is a picture: Qt drops it on an empty window
+            cv2.resizeWindow(PREVIEW, WIDTH * 3 // 4, HEIGHT * 3 // 4)
+            self.sized = True
+
+
+def preview() -> int:
+    """What the reactions make of the camera, without a call, the service
+    or the virtual camera. The last line logged is why it ended early."""
+    # Qt aborts the process when it finds no display, so ask first
+    if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+        log("the preview needs a desktop to open its window on")
+        return 1
+    cv2.setNumThreads(1)
+    if not cameras():
+        log("no camera found")
+        return 1
+    recogniser = Recogniser()
+    recogniser.start()
+    library = effects.Library(CACHE, HEIGHT)
+    window = Preview()
+    failed: set[str] = set()
+
+    def preferred() -> str | None:
+        return next((c for c in cameras() if c not in failed), None)
+
+    while camera := preferred():
+        problem = stream(camera, window.open, window.send, recogniser, library, preferred)
+        if problem is None:
+            return 0
+        if problem != SWITCH:
+            log(problem)
+            failed.add(camera)
+    log("no camera could be used; a call may have it open")
+    return 1
 
 
 def describe(paths: list[str]) -> int:
@@ -372,4 +466,6 @@ def describe(paths: list[str]) -> int:
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--try"]:
+        sys.exit(preview())
     sys.exit(describe(sys.argv[1:]) if len(sys.argv) > 1 else run())
