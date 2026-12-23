@@ -13,9 +13,7 @@
 # `ignore` applies to security updates too.
 #
 # Only the ecosystems that have dependencies are listed. worker/package.json
-# declares none at all (it is scripts only) and core/Cargo.toml none either,
-# so entries for them would open nothing and imply a surface that is not
-# there.
+# declares only wrangler, pinned, so an entry for it is left out.
 
 version: 2
 updates:

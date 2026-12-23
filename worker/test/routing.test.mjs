@@ -32,7 +32,7 @@ test('each prefix reaches its own site', () => {
 test('everything outside the two prefixes is the static site', () => {
   // including paths that merely start with the same letters: a page at
   // /packaging would otherwise be handed to the repository handler
-  for (const path of ['/', '/privacy', '/terms', '/game/', '/packaging', '/isolation']) {
+  for (const path of ['/', '/privacy', '/terms', '/packaging', '/isolation']) {
     assert.equal(siteFor(path), null, path);
   }
 });

@@ -6,7 +6,7 @@
 // bytes from their own origin.
 export const STYLESHEET = `/*
  * The one stylesheet. Every page the worker serves is built from this:
- * the static pages under docs/, the game, and the directory listings the
+ * the static pages under docs/ and the directory listings the
  * worker renders in JS.
  *
  * One file, linked by every page rather than copied into each. The worker
@@ -41,9 +41,8 @@ export const STYLESHEET = `/*
 }
 
 body {
-  /* The generated wallpaper, which the prose pages had and the game pages
-     did not - one of the inconsistencies this file exists to end. It is an
-     SVG of the mark, so it costs almost nothing on either. */
+  /* The generated wallpaper. It is an SVG of the mark, so it costs almost
+     nothing. */
   background-color: var(--surface);
   background-image: url('/background.svg');
   background-repeat: no-repeat;
@@ -216,6 +215,7 @@ footer {
   background: var(--base);
   color: var(--highlight);
   border: 1px solid var(--edge);
+  font-family: monospace;
   font-size: 1.4rem;
   line-height: 1;
   padding: 0.3rem 0.6rem;
@@ -276,120 +276,5 @@ footer {
 .no-js .nav,
 .no-js .dots {
   display: none;
-}
-
-/* The canvas attributes are the simulation's coordinate space, not a
-   display size: the replay is verified server-side against those integers,
-   so the element scales in CSS and the geometry is untouched. Without the
-   cap Quarry's 480px field overflowed a 390px phone by 92px. */
-canvas {
-  background: #0d1112;
-  border: 1px solid var(--edge);
-  touch-action: none;
-  /* border-box so the 1px border is inside the cap: under content-box the
-     element still measured 2px past a 390px viewport. */
-  box-sizing: border-box;
-  max-width: 100%;
-  height: auto;
-}
-
-/*
- * The arcade. Both games render the same furniture - a board, a score, a
- * leaderboard beside it - so these live here rather than twice.
- */
-
-/* The leaderboard beside the board. flex: 1 with a basis, not min-width
-   alone: min-width sets a floor and nothing stops it growing, so at 960px
-   it took 640px next to a 302px canvas and the two wrapped onto separate
-   rows - measured, after the shared stylesheet dropped the width the game
-   pages used to carry. */
-aside {
-  font-family: monospace;
-  flex: 1 1 16rem;
-  min-width: 16rem;
-  max-width: 24rem;
-}
-
-.score {
-  color: var(--foreground);
-  font-size: 1.6rem;
-}
-
-/* Level, lines, lives and speed: numbers read between inputs rather than
-   looked at, so they sit above prose and well below the score. */
-.stat {
-  color: var(--foreground);
-  font-size: 1.15rem;
-}
-
-/* The ball's pace as a bar. A number the player has to hold in mind and
-   compare against another number is not a speed gauge. */
-.meter {
-  background: var(--edge);
-  height: 0.5rem;
-  margin: 0.3rem 0 0.8rem;
-}
-
-.meter > div {
-  background: var(--foreground);
-  height: 100%;
-}
-
-button,
-input {
-  background: var(--base);
-  border: 1px solid var(--edge);
-  color: var(--foreground);
-  font-family: monospace;
-  padding: 0.4rem 0.7rem;
-}
-
-button:hover {
-  color: var(--highlight);
-}
-
-/* Three windows, because scores from different seeds are not comparable:
-   a single table of best runs ranks the kindest seed rather than the best
-   play. */
-.tabs {
-  display: flex;
-  gap: 0.4rem;
-  margin: 0 0 0.6rem;
-}
-
-.tabs button {
-  font-size: 0.7rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  padding: 0.25rem 0.5rem;
-}
-
-.tabs button[aria-current='true'],
-.initials button[aria-current='true'] {
-  color: var(--highlight);
-  border-color: var(--highlight);
-}
-
-/* Three characters the player cycles, not a text field: entering initials
-   is the arcade ritual and it is the moment the score becomes theirs. */
-.initials button {
-  font-size: 2rem;
-  padding: 0.2rem 0.6rem;
-  margin-right: 0.3rem;
-  border-color: var(--edge);
-}
-
-/* The game wants its board and leaderboard side by side and centred; the
-   prose pages want a left-aligned column. */
-main.game {
-  display: flex;
-  gap: 2rem;
-  flex-wrap: wrap;
-  /* max-width is load-bearing, not decoration: without it main fills the
-     row, the auto margins have nothing to centre against and compute to 0,
-     and the board and leaderboard wrap onto separate lines. Measured at
-     900px - canvas at y=50, aside at y=744 - before this was put back. */
-  max-width: 60rem;
-  margin: 20px auto;
 }
 `;

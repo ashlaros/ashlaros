@@ -19,7 +19,7 @@ test/vm/      boots a published ISO under QEMU and drives the installer
 
 ## Building
 
-`mise.toml` pins the tooling — python, node, rust, ruff and uv — so a
+`mise.toml` pins the tooling — python, node, ruff and uv — so a
 workstation and a runner agree on versions, and `requirements.txt` pins the
 two third-party packages the scripts import. `mise install` then
 `mise run install` is the whole setup; `mise run lint` and `mise run test`

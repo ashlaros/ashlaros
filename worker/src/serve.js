@@ -216,7 +216,7 @@ export function handler(site) {
     // wrong - which is how the score endpoint first answered 405.
     //
     // (request, bucket, env, url) rather than just the bucket: /geo needs
-    // request.cf, and the game routes need env and the query. One
+    // request.cf, and the stats routes need env and the query. One
     // signature covering all of them beats each adding its own parameter.
     const route = site.routes?.[requested];
     if (route) return route(request, bucket, env, url);

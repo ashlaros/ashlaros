@@ -17,9 +17,6 @@
 import { handler, sharedAsset } from './serve.js';
 import { geo } from './geo.js';
 import { archiveMonth, closedMonth } from './stats.js';
-// the Durable Object class has to be exported from the entrypoint for
-// wrangler to bind it
-export { Verifier } from './game/scores.js';
 import { site as isoSite } from './iso.js';
 import { site as packagesSite } from './packages.js';
 
@@ -33,7 +30,7 @@ const SITES = {
  *
  * The first segment and nothing else: /packages/x86_64/... is the
  * repository, /iso/latest/... is the downloads, and everything else -
- * including /, /privacy and /game/ - is the static site.
+ * including / and /privacy - is the static site.
  */
 export function siteFor(pathname) {
   const [, first] = pathname.split('/');
@@ -68,15 +65,6 @@ export default {
     // outside the two prefixes. The desktop reads this instead of telling
     // a third party its IP address; nothing about it is logged or stored.
     if (pathname === '/geo') return geo(request);
-
-    // The game's own endpoints. They live on the ISO site because that is
-    // where the download page is, but the page fetching them is a docs
-    // asset at /game/, so they are reachable at their own path rather than
-    // under /iso/.
-    if (pathname.startsWith('/game/')) {
-      const route = isoSite.routes?.[pathname.slice(1)];
-      if (route) return route(request, env[isoSite.bucket], env, new URL(request.url));
-    }
 
     const site = siteFor(pathname);
     if (site) return handler(site)(request, env, ctx);

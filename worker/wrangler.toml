@@ -26,18 +26,6 @@ routes = [
   { pattern = "www.ashlaros.download/*", zone_name = "ashlaros.download" },
 ]
 
-# src/game/ashlaros_games.wasm is built, not committed (.gitignore:22), so
-# a checkout does not have it - and Cloudflare's Git integration runs bare
-# `npx wrangler deploy`, which would skip the npm script that produces it.
-# Measured: the first auto-deploy failed with "ENOENT: no such file or
-# directory, open '.../src/game/ashlaros_games.wasm'".
-#
-# wrangler runs this before every deploy, local or remote, so both paths
-# build the same artefact from the same command rather than relying on
-# whoever deploys having run the right script first.
-[build]
-command = "npm run deploy:prepare"
-
 # The landing page, served from the repository rather than copied into a
 # JS module, so the page and its assets have exactly one source. The worker
 # runs first and hands the apex to this binding; the two bucket hostnames
@@ -86,25 +74,15 @@ crons = ["17 3 2 * *"]
 # ANALYTICS_TOKEN is the secret, and goes in with `wrangler secret put`.
 ACCOUNT_ID = "fc8102dae7e1eb7a1ecec012dcb0dfaf"
 
-# The leaderboard. One row per accepted run, indexed on (game, day, score)
-# because the daily board is the hot query and a table scan is what turns a
-# leaderboard slow as it grows.
-[[d1_databases]]
-binding = "SCORES"
-database_name = "ashlaros-scores"
-database_id = "61ec52d0-82ad-4914-960c-7dc18b4950b2"
-
-# Replaying a multi-minute run at 60Hz does not fit in the 10ms of CPU a
-# fetch handler gets on the free plan - and waitUntil draws on the same
-# budget, as does a scheduled handler. A Durable Object gets 30s per
-# invocation, free plan included, in its own isolate; a handler waiting on
-# one spends no CPU of its own. So the endpoint validates cheaply and the
-# replay happens here.
-[[durable_objects.bindings]]
-name = "VERIFIER"
-class_name = "Verifier"
-
+# The browser games are gone. v1 stays because wrangler applies these in
+# order; v2 retires the Durable Object that replayed their runs, which the
+# deployment refuses to lose from the script without being told. It stored
+# nothing - the scores are in the D1 database ashlaros-scores, which is no
+# longer bound here and is not deleted by any of this.
 [[migrations]]
 tag = "v1"
-# SQLite-backed, which is what the free plan offers and what this wants
 new_sqlite_classes = ["Verifier"]
+
+[[migrations]]
+tag = "v2"
+deleted_classes = ["Verifier"]

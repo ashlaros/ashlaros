@@ -16,25 +16,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
       - name: test
-        # the task adds the wasm target the tests compile against, so a
-        # workstation and a runner run the same thing
+        # the mise task, so a workstation and a runner run the same thing
         run: mise run test
-
-  core:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: jdx/mise-action@2d8d4cafcbd33be2ea37d2b6f5ad595363d1f1ca # v5.1.1
-      - run: rustup target add wasm32-unknown-unknown
-      - name: build the wasm the worker imports
-        run: cargo build --release --manifest-path core/Cargo.toml --target wasm32-unknown-unknown
-      - name: the two targets must agree
-        # The simulation's own tests run natively and the verifier runs the
-        # wasm, so what those tests prove holds for the leaderboard only if
-        # the two builds agree.
-        run: |
-          cargo test --manifest-path core/Cargo.toml
-          node ci/cross-target.mjs
 
   shell:
     runs-on: ubuntu-latest

@@ -8,18 +8,6 @@
 
 import { escapeHtml, html, humanSize, json, page } from './serve.js';
 import { collect, record } from './stats.js';
-import {
-  DEFAULT_GAME,
-  allTime,
-  board,
-  gameOf,
-  claimedDay,
-  dayOf,
-  initialsOf,
-  recent,
-  seedFor,
-  validateSubmission,
-} from './game/scores.js';
 
 // Named, like every other page. It was a bare "AshlarOS", which is the
 // landing page's title - two different pages with the same tab.
@@ -220,96 +208,6 @@ export const site = {
   record,
 
   routes: {
-    // The game endpoints. On the ISO site because that is where the
-    // download page lives and the game is a thing to do while an image
-    // downloads - and because both already share this worker.
-    'game/seed': async (request, bucket, env, url) => {
-      // Checked against the registry, not taken as given: an unknown name
-      // would otherwise be handed a seed and a board of its own, which
-      // reads as a working game and is a typo.
-      const game = gameOf(url.searchParams.get('game') ?? DEFAULT_GAME);
-      if (!game) return json({ error: 'unknown game' }, 404);
-      // the day is part of the answer: the client sends it back with the
-      // run so the score lands on the board it was played for
-      const day = dayOf(Date.now());
-      return json({ game, day, seed: seedFor(game, day) });
-    },
-
-    'game/board': async (request, bucket, env, url) => {
-      const game = gameOf(url.searchParams.get('game') ?? DEFAULT_GAME);
-      if (!game) return json({ error: 'unknown game' }, 404);
-      const day = url.searchParams.get('day') ?? dayOf(Date.now());
-      if (!env.SCORES) return json({ game, day, scores: [], configured: false });
-      return json({ game, day, scores: await board(env.SCORES, game, day) });
-    },
-
-    // Two boards, because they answer different questions: the daily one
-    // is the competition and resets, so a newcomer is never looking at a
-    // wall of scores set months ago; these are the hall of fame.
-    'game/all-time': async (request, bucket, env, url) => {
-      const game = gameOf(url.searchParams.get('game') ?? DEFAULT_GAME);
-      if (!game) return json({ error: 'unknown game' }, 404);
-      if (!env.SCORES) return json({ game, scores: [], configured: false });
-      const window = url.searchParams.get('window');
-      const scores =
-        window === 'all'
-          ? await allTime(env.SCORES, game)
-          : await recent(env.SCORES, game, Date.now());
-      return json({ game, window: window === 'all' ? 'all' : '30d', scores });
-    },
-
-    'game/score': async (request, bucket, env) => {
-      if (request.method !== 'POST') {
-        return json({ error: 'post the run' }, 405);
-      }
-      if (!env.SCORES || !env.VERIFIER) {
-        return json({ error: 'scores are not configured' }, 503);
-      }
-
-      let body;
-      try {
-        body = await request.json();
-      } catch {
-        return json({ error: 'body must be json' }, 400);
-      }
-
-      // cheap checks here, inside the 10ms the fetch handler gets; the
-      // replay happens in the Durable Object, which gets 30s
-      const problem = validateSubmission(body);
-      if (problem) return json({ error: problem }, 400);
-
-      const game = gameOf(typeof body.game === 'string' ? body.game : DEFAULT_GAME);
-      if (!game) return json({ error: 'unknown game' }, 400);
-      // the board is the day the seed was issued, not the moment this
-      // arrived - a run started before midnight was played on yesterday's
-      // pieces and must be scored against them
-      const now = Date.now();
-      const day = claimedDay(body, now);
-      if (!day) return json({ error: 'that seed is no longer open' }, 400);
-      // R3.2: the seed is still the server's, derived from the day rather
-      // than taken from the submission
-      const seed = seedFor(game, day);
-
-      const id = env.VERIFIER.idFromName(`${game}:${day}`);
-      const response = await env.VERIFIER.get(id).fetch(
-        new Request('https://verifier/', {
-          method: 'POST',
-          body: JSON.stringify({
-            game,
-            day,
-            seed,
-            player: initialsOf(body),
-            events: body.events,
-            now,
-          }),
-        }),
-      );
-      return new Response(response.body, {
-        status: response.status,
-        headers: { 'content-type': 'application/json' },
-      });
-    },
-
     stats: async (request, bucket, env, url) =>
       html(renderStats(await collect(env, url.searchParams.get('version')))),
     'stats.json': async (request, bucket, env, url) =>
