@@ -22,7 +22,6 @@ signal[idle]=15
 signal[weather]=16
 signal[theme]=17
 signal[power]=18
-signal[herdr]=19
 
 number=${signal[${1}]}
 

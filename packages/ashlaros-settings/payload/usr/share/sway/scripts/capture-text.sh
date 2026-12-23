@@ -2,8 +2,7 @@
 # Select a region of the screen and put its text on the clipboard.
 #
 # The useful half of Circle to Search, and entirely local: tesseract runs
-# here, nothing leaves the machine. A handoff to a search engine or a
-# model is a different privacy story and deliberately not this script.
+# here, nothing leaves the machine.
 set -u
 
 command -v tesseract >/dev/null || {

@@ -1735,34 +1735,6 @@ webapps_entry() {
   pause
 }
 
-# 12. MODEL
-#
-# The Ask key (Print, then a) is the one capture action that leaves the
-# machine, and aichat owns its own provider/model/key configuration. This
-# does not build a second layer over that: it opens theirs and says where
-# the keys go. Only shown when aichat is installed - it is an optdepend
-# precisely because an LLM tool on every desktop is not a default this
-# distribution should choose for anyone.
-model_entry() {
-  screen "Model"
-  local config="${AICHAT_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/aichat}/config.yaml"
-
-  if [[ -f $config ]]; then
-    echo "  Configured: $(aichat --info 2>/dev/null | sed -n 's/^model *//p' | head -1)"
-  else
-    echo "  No provider configured. Print then a does nothing until there is one."
-  fi
-  echo
-  echo "  Config: $config"
-  echo "  A local Ollama keeps screen regions on this machine;"
-  echo "  a hosted provider sends them to that company."
-  echo
-
-  gum confirm --affirmative "Edit" --negative "Back" "Open the config?" || return 0
-  mkdir -p "$(dirname "$config")"
-  ${EDITOR:-vim} "$config"
-}
-
 # 13. ORPHANS
 #
 # The hook (95-ashlaros-orphans.hook) reports after every transaction and
@@ -4196,7 +4168,6 @@ main() {
       accounts+=("$(menu_row sync $'\U000f04e6' "Config sync" "your config from a git repo")")
     command -v zk >/dev/null && apps+=("$(menu_row notes $'\U000f082e' "Notes" "your zk notebook")")
     command -v firefoxpwa >/dev/null && apps+=("$(menu_row webapps $'\U000f059f' "Web apps" "sites as windows")")
-    command -v aichat >/dev/null && apps+=("$(menu_row model $'\U000f06a9' "Model" "aichat's model")")
     # a camera is the predicate, not the package: the entry is also where
     # the package is offered
     [[ -x /usr/share/sway/scripts/hw/webcam ]] && /usr/share/sway/scripts/hw/webcam &&
@@ -4261,7 +4232,6 @@ main() {
       theme) theme_entry ;;
       background) background_entry ;;
       webapps) webapps_entry ;;
-      model) model_entry ;;
       tailscale) tailscale_entry ;;
       sync) config_sync_entry ;;
       reactions) reactions_entry ;;

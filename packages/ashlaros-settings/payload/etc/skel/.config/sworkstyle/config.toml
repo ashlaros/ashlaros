@@ -107,10 +107,7 @@
 'agent-moshpit' = ''
 # C3, agent orchestration. fa-sitemap.
 'c3-desktop' = ''
-# herdr-app, the herdr GUI client: the window the waybar herdr module
-# reports its agents in, reports app_id "herdr-app", which upstream's
-# compiled table has no entry for. The same glyph as that module.
-# md-robot (U+F06A9).
+# herdr-app, the herdr GUI client. md-robot (U+F06A9).
 'herdr-app' = '󰚩'
 # Games. All three OpenRA mods share class "OpenRA".
 # Open RTS reports class "g2-client".

@@ -202,11 +202,6 @@ optdepends=(
     # here because this package is arch=any and yay is not built for ARM
     'yay: AUR helper, for packages outside the repositories'
     'pcmanfm-qt: file manager'
-    # never a hard dependency: the Ask key sends a picture of your screen
-    # to whichever provider you configure, and an LLM tool on every
-    # desktop by default is a statement this distribution should not make
-    # on the user's behalf
-    'aichat: ask a model about a screen region (Print, then a)'
     # mail is personal and aerc does nothing until it has an account, so
     # an unconfigured client in the launcher would be worse than none
     'aerc: terminal mail client, configured from the settings TUI'
@@ -236,9 +231,6 @@ optdepends=(
     # 442 MiB of OpenCV and vtk, measured, for a camera filter; offered
     # from Settings -> Camera reactions with that size said first
     'ashlaros-reactions: gesture reactions on a virtual camera for calls'
-    # the bar's agent module, hidden without it; AUR only, and its own
-    # tool rather than part of the desktop
-    'herdr: coding agents waiting on you, in the bar'
 )
 # generated_background.svg is rewritten on every theme apply, and the
 # per-user theme.conf is the file the theme switcher edits

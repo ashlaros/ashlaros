@@ -154,8 +154,8 @@ know. The menu groups them by what you are looking for:
   nothing needs any more, snapshots
 - **Security:** how the disk unlocks, fingerprint enrolment, face unlock
 - **Accounts** and **Apps:** mail, a calendar, Tailscale and config sync;
-  notes, web apps, a model and camera reactions, the things that do
-  nothing until configured
+  notes, web apps and camera reactions, the things that do nothing until
+  configured
 
 An entry only appears where it can work, so a machine without a
 fingerprint reader has no Fingerprint entry, and a group left empty is not
@@ -430,43 +430,19 @@ the launcher. It needs `firefoxpwa` and downloads a browser runtime of about
 "open it from the cloud" that does not involve publishing your document to
 a public URL first.
 
-## Reading the screen: text, QR codes, and asking a model
+## Reading the screen: text and QR codes
 
 `Print` opens screenshot mode. Beside `p` and `o`, which photograph:
 
-| key | does | leaves the machine |
-| --- | --- | --- |
-| `t` | OCR the selected region onto the clipboard | no |
-| `q` | decode a QR in the region onto the clipboard | no |
-| `a` | ask a configured model about the region | **yes** |
+| key | does |
+| --- | --- |
+| `t` | OCR the selected region onto the clipboard |
+| `q` | decode a QR in the region onto the clipboard |
 
-`t` and `q` run locally. `ASHLAROS_OCR_LANGS` selects OCR languages once
-the data is installed; English ships. A decoded QR is copied but never
-shown, because QR codes routinely carry secrets, 2FA URIs above all.
-
-**`a` is the one that sends your screen somewhere.** It needs `aichat`,
-which is not installed by default, and a provider you configure yourself.
-There is no default provider and no bundled key. Nothing is sent unless you press
-that key, and the notification names the model before the request goes
-out.
-
-Point it at a local model and it costs no privacy: `aichat` speaks to
-Ollama and any OpenAI-compatible endpoint as readily as to a SaaS.
-
-```yaml
-# ~/.config/aichat/config.yaml
-model: ollama:llama3
-clients:
-  - type: openai-compatible
-    name: ollama
-    api_base: http://localhost:11434/v1
-    models:
-      - name: llama3
-```
-
-Configure a hosted provider instead and a picture of part of your screen
-goes to that company. That is why this sits behind its own key, in an
-optional package, unconfigured.
+Both run locally and send nothing anywhere. `ASHLAROS_OCR_LANGS` selects
+OCR languages once the data is installed; English ships. A decoded QR is
+copied but never shown, because QR codes routinely carry secrets, 2FA URIs
+above all.
 
 ## AppImages
 
@@ -636,22 +612,6 @@ rule at all, because the reply traffic is already `RELATED,ESTABLISHED`.
 One limitation worth knowing: `COLORTERM` does not survive the link, so
 programs that detect 24-bit colour from that variable rather than from
 terminfo will fall back to 256 colours. Truecolor itself works.
-
-### Agents on other machines
-
-With [herdr](https://herdr.dev) installed (`herdr-bin` from the AUR), the
-bar shows coding agents that are waiting on you: `●2` for two stopped at
-an approval prompt or a question, `✓1` for one that finished and that
-nobody has looked at yet. It reads the local herdr server and every
-machine saved with `herdr machine add <ssh-host>`, so agents running on a
-workstation show up on the laptop. Clicking jumps to the first one waiting
-and raises the herdr window; while nothing needs you, the module is not
-there at all. A `?` means a saved machine did not answer, and the tooltip
-names it.
-
-Saved machines are reached the way herdr itself reaches them: your ssh
-config and keys, never a password prompt. A key with a passphrase needs
-`ssh-add` first.
 
 ## Contributing
 

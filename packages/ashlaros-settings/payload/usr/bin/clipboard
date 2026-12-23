@@ -10,8 +10,7 @@
 #
 # The desktop's menu wins on merit as well as usage: fuzzel is a hard
 # depend where fzf is an optdepend listed for zsh's ^R/^T, it needs no
-# terminal, and it matches the idiom capture-ask.sh already names -
-# "$clipboard and inhibit-idle use the same shape". The body lives here
+# terminal, and inhibit-idle uses the same shape. The body lives here
 # rather than in the sway variable because the Ctrl+S branch needs `case
 # $?`, which a `set` line cannot express.
 #
