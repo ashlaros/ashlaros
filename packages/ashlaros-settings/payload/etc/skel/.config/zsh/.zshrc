@@ -2,7 +2,27 @@
 # packages. Arch's own grml config covers the same ground - completion,
 # history, keybindings, a prompt - and the two plugins below are what
 # oh-my-zsh was actually being used for here.
-source /etc/zsh/zshrc
+#
+# zsh loads /etc/zsh/zshrc by itself, before this file. Loading it here as
+# well doubled the work of opening every terminal. Two things only worked the
+# second time round, so they are done here: file colours where COLORTERM is
+# not set (over ssh; dircolors does not know foot by name, and grml sets the
+# variable only after asking it), and the completion system's own keys.
+(( $#LS_COLORS )) || eval "$(dircolors -b)"
+zstyle ':completion:*:default' list-colors ${(s.:.)LS_COLORS}
+() {
+  local key widget
+  for key widget in \
+    '^X^R' _read_comp       '^X?' _complete_debug  '^XC' _correct_filename \
+    '^Xa' _expand_alias     '^Xc' _correct_word    '^Xe' _expand_word \
+    '^Xh' _complete_help    '^Xm' _most_recent_file '^Xn' _next_tags \
+    '^Xt' _complete_tag     '^X~' _bash_list-choices \
+    '^[,' _history-complete-newer  '^[/' _history-complete-older \
+    '^[~' _bash_complete-word
+  do
+    (( $+widgets[$widget] )) && bindkey $key $widget
+  done
+}
 
 source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
 source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
