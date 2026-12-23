@@ -24,8 +24,7 @@ running machine; the page downloads and resumes it.
 | `page/` | the page: `keys.mjs` decides who gets a key press |
 | `upload.py` | publishes a build and deletes old ones |
 
-It is published at https://ashlaros.download/try, and is not linked from
-anywhere yet. `.github/workflows/browser.yml` builds it, visits it with
+It is published at https://ashlaros.download/try, linked from the front page. `.github/workflows/browser.yml` builds it, visits it with
 `test/drive.mjs`, uploads it with `upload.py` and visits it again there. It runs
 when something here changes, after packages are published, and weekly. The
 worker's part is `worker/src/try.js`.
