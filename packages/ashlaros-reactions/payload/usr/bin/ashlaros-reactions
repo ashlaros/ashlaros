@@ -22,6 +22,7 @@ import os
 import sys
 import threading
 import time
+from collections import deque
 from pathlib import Path
 
 sys.path.insert(0, "/usr/lib/ashlaros-reactions")
@@ -50,9 +51,20 @@ SWITCH = "switch"
 # its way somewhere else does not set off fireworks mid-sentence.
 HOLD = 0.5
 MIN_SCORE = 0.6
+# A hold survives the gesture going unseen for this long, if this share of
+# the looks during it agreed. Both hands count as both when the second was
+# seen in this share of them: it is the one that flickers.
+GAP = 0.2
+AGREE = 0.8
+BOTH = 1 / 3
 # After a reaction, the same gesture must be let go of for this long
 # before it can fire again: holding a thumb up is one thumbs-up.
 RELEASE = 0.6
+# Seconds between looks at the picture, with no hand in view and with one.
+# Looking at all thirty frames a second noticed nothing sooner that anyone
+# could tell, and a call is mostly spent with no hand up at all.
+IDLE_LOOK = 1 / 8
+HAND_LOOK = 1 / 12
 
 
 def log(message: str):
@@ -119,8 +131,8 @@ def yuyv(frame: np.ndarray) -> bytes:
 
 
 class Recogniser(threading.Thread):
-    """Runs the models on the newest frame whenever it is free. Frames that
-    arrive while it is busy are skipped rather than queued, so the picture
+    """Runs the models on the newest frame, a few times a second. Frames that
+    arrive in between are skipped rather than queued, so the picture
     never waits on recognition: on a slow machine the reactions get slower
     to notice, and the video does not stutter."""
 
@@ -148,50 +160,86 @@ class Recogniser(threading.Thread):
                 while self.frame is None:
                     self.lock.wait()
                 frame, self.frame = self.frame, None
+            started = time.monotonic()
             found = self.hands.process(frame)
+            now = time.monotonic()
             with self.lock:
-                self.result = (time.monotonic(), found)
+                self.result = (now, found)
+            time.sleep(max(0.0, started + (HAND_LOOK if found else IDLE_LOOK) - now))
 
 
 class Trigger:
     """Turns a stream of recognised hands into reactions: a pose held for
-    HOLD seconds fires once, and fires again only after it was let go."""
+    HOLD seconds fires once, and fires again only after it was let go.
+
+    Held does not mean seen in every frame. The recogniser misreads a hand
+    that is plainly there in one frame of ten or so, and starting over each
+    time made a steady thumb wait for a lucky run. So a pose survives being
+    lost for up to GAP, as long as AGREE of the looks at it agreed."""
 
     def __init__(self):
-        self.candidate = None
-        self.since = 0.0
-        self.spent: dict[str, float] = {}
+        # by gesture: when this hold of it began, and when it was last seen
+        self.since: dict[str, float] = {}
+        self.seen: dict[str, float] = {}
+        # the last HOLD seconds of looks: when, the gesture, both hands
+        self.looks: deque[tuple[float, str | None, bool]] = deque()
+        # reactions waiting for their gesture to be let go of
+        self.spent: set[tuple[str, bool]] = set()
 
     def pose(self, found: list[hands.Hand]) -> tuple[str | None, list[hands.Hand]]:
-        """The reaction the hands ask for this frame, and the hands asking."""
+        """The gesture the hands make this frame, and the hands making it."""
         together = gestures.both(found) if len(found) == 2 else None
         if together:
-            return effects.DOUBLE[together], found
+            return together, found
         named = [(gestures.single(h, MIN_SCORE), h) for h in found]
         if len(named) == 2 and named[0][0] and named[0][0] == named[1][0]:
-            return effects.DOUBLE[named[0][0]], found
+            return named[0][0], found
         # one hand making a gesture, whatever the other is doing
         for name, hand in named:
             if name:
-                return effects.SINGLE[name], [hand]
+                return name, [hand]
         return None, []
 
-    def update(self, found: list[hands.Hand], now: float):
+    def update(self, found: list[hands.Hand], now: float, busy: bool = False):
+        """The reaction to play, if this look completes one. Called while a
+        reaction plays too, as busy, so letting go during it counts."""
         name, asking = self.pose(found)
-        for spent, last_seen in list(self.spent.items()):
-            if spent == name:
-                self.spent[spent] = now
-            elif now - last_seen > RELEASE:
-                del self.spent[spent]
+        double = len(asking) == 2
+        self.looks.append((now, name, double))
+        while now - self.looks[0][0] > HOLD:
+            self.looks.popleft()
+        if name:
+            self.since.setdefault(name, now)
+            self.seen[name] = now
+        # only a look that missed it ends a hold: on a slow machine two
+        # looks in a row can themselves be further apart than GAP
+        for other, last in list(self.seen.items()):
+            if other == name:
+                continue
+            if now - last > GAP:
+                self.since.pop(other, None)
+            if now - last > RELEASE:
+                del self.seen[other]
+                self.spent -= {(other, False), (other, True)}
 
-        if name != self.candidate:
-            self.candidate, self.since = name, now
+        if name is None or busy or now - self.since[name] < HOLD:
             return None
-        if name is None or name in self.spent or now - self.since < HOLD:
+        votes = [both for _, seen, both in self.looks if seen == name]
+        if len(votes) < AGREE * len(self.looks):
             return None
-        self.spent[name] = now
+        if sum(votes) >= BOTH * len(votes):
+            double = True
+        elif double:
+            # the second hand has only just joined: wait for it to count
+            # rather than answer the first one alone
+            return None
+        if (name, double) in self.spent:
+            return None
+        # two hands never come down together, so both answered means the
+        # one that lingers has been answered too
+        self.spent |= {(name, False), (name, double)}
         x, y = np.concatenate([h.pixels for h in asking]).mean(0)
-        return name, x, y
+        return effects.DOUBLE[name] if double else effects.SINGLE[name], x, y
 
 
 def stream(camera_path: str, out: loopback.Loopback, recogniser: Recogniser,
@@ -234,7 +282,7 @@ def stream(camera_path: str, out: loopback.Loopback, recogniser: Recogniser,
             if stamp > handled:
                 handled = stamp
                 # one reaction at a time, as on a call two at once is noise
-                fired = None if playing else trigger.update(found, now)
+                fired = trigger.update(found, now, busy=bool(playing))
                 if fired:
                     name, x, y = fired
                     log(f"reaction: {name}")
@@ -251,6 +299,9 @@ def stream(camera_path: str, out: loopback.Loopback, recogniser: Recogniser,
 
 
 def run() -> int:
+    # OpenCV would use every core. For networks this small that finds a hand
+    # in 31 ms instead of 40 at three times the CPU, measured with four.
+    cv2.setNumThreads(1)
     device = loopback.find_device()
     if device is None:
         log(f'no "{loopback.CARD_LABEL}" device: is v4l2loopback loaded with '
@@ -312,7 +363,8 @@ def describe(paths: list[str]) -> int:
             return 1
         recogniser.tracked = []
         found = recogniser.process(image)
-        reaction, _ = Trigger().pose(found)
+        name, asking = Trigger().pose(found)
+        reaction = name and (effects.DOUBLE if len(asking) == 2 else effects.SINGLE)[name]
         summary = ", ".join(f"{gestures.single(h, MIN_SCORE) or h.gesture} {h.score:.2f}"
                             for h in found) or "no hands"
         print(f"{path}: {summary}{f' -> {reaction}' if reaction else ''}")

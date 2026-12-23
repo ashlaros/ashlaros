@@ -16,6 +16,7 @@ MediaPipe can be traced to one function.
 
 import io
 import math
+import time
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,6 +31,9 @@ LANDMARK_SIZE = 224
 MIN_DETECTION = 0.5
 MIN_PRESENCE = 0.5
 MIN_TRACKING_IOU = 0.5
+# While one hand is followed, how often to search the picture for a second.
+# MediaPipe searches every frame; it costs more than following the hand.
+SEARCH = 0.25
 # TensorsToLandmarksCalculator's normalize_z for this model
 LANDMARK_Z_SCALE = 0.4
 # HandLandmarksToRectCalculator only looks at the palm and the finger bases
@@ -144,11 +148,17 @@ def _normalize_object(points: np.ndarray) -> np.ndarray:
 
 class Hands:
     def __init__(self, models: Path, max_hands: int = 2):
-        # by path, not from memory: readNetFromTFLite ignores the engine
-        # argument for a buffer and picks the new engine, which runs these
-        # two networks with their outputs fused into one
+        # OpenCV before 5.1 has two engines, and its new one runs these two
+        # networks with their outputs fused into one, so there the classic
+        # one is asked for. 5.1 dropped the classic engine and the name with
+        # it, and its only TFLite engine keeps the outputs apart. By path,
+        # not from memory: for a buffer the argument is ignored.
+        engine = {}
+        if hasattr(cv2.dnn, "ENGINE_CLASSIC"):
+            engine["engine"] = cv2.dnn.ENGINE_CLASSIC
+
         def net(name):
-            return cv2.dnn.readNetFromTFLite(str(models / name), engine=cv2.dnn.ENGINE_CLASSIC)
+            return cv2.dnn.readNetFromTFLite(str(models / name), **engine)
 
         self.detector = net("hand_detector.tflite")
         self.landmarker = net("hand_landmarks_detector.tflite")
@@ -162,13 +172,18 @@ class Hands:
         self.anchors = _anchors()
         self.max_hands = max_hands
         self.tracked: list[Rect] = []
+        self.searched = 0.0
 
     def process(self, image: np.ndarray) -> list[Hand]:
         """Hands in a BGR frame. Hands found in the last frame are followed
         from where they were; the detector only runs while fewer than
-        max_hands are being followed, as MediaPipe's VIDEO mode does."""
+        max_hands are being followed, as MediaPipe's VIDEO mode does - at
+        once with no hand or when one was just lost, else every SEARCH."""
         hands = [h for h in (self._hand(image, r) for r in self.tracked) if h]
-        if len(hands) < self.max_hands:
+        now = time.monotonic()
+        if not hands or len(hands) < len(self.tracked) or (
+                len(hands) < self.max_hands and now - self.searched >= SEARCH):
+            self.searched = now
             for rect in self._detect(image):
                 if any(_iou(rect, h.next_rect) > MIN_TRACKING_IOU for h in hands):
                     continue
