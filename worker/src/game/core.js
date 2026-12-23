@@ -6,9 +6,8 @@
  * runtime compilation, so the module is uploaded with the script rather
  * than fetched.
  *
- * This is the same binary the native client links as an rlib, and
- * `ci/cross-target.mjs` is what makes that claim checkable rather than
- * asserted.
+ * The crate's own tests run on a native build of the same source, and
+ * `ci/cross-target.mjs` checks that the two builds agree.
  */
 
 import wasmModule from './ashlaros_games.wasm';

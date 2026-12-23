@@ -4,7 +4,7 @@
 # names upstream's compiled defaults miss: chromium (upstream knows only
 # 'Chromium'), ONLYOFFICE, Proton Pass, ntfy Desktop, Gear Lever,
 # Tabularis, LXQt Archiver, Storyteller's craft suite, Agent Moshpit, C3,
-# the arcade, OpenRA, Open RTS, the printer, Kvantum and qt5ct/qt6ct
+# OpenRA, Open RTS, the printer, Kvantum and qt5ct/qt6ct
 # settings, lstopo, qv4l2, qvidcap, xgps and xgpsspeed. Each showed the
 # generic fallback. /etc/skel is copied once at account creation, so a
 # $HOME made before this keeps the old file. Same shape as 1793629045,
@@ -44,7 +44,6 @@ entries=(
     'ai.storyteller.photocraft'        $'\xef\x82\x83'      # fa-camera_retro
     'agent-moshpit'                    $'\xee\xb8\x8d'      # fa-robot
     'c3-desktop'                       $'\xef\x83\xa8'      # fa-sitemap
-    'AshlarOS Arcade'                  $'\xef\x84\x9b'      # fa-gamepad
     'OpenRA'                           $'\xf3\xb0\xb4\xba'  # md-tank
     'g2-client'                        $'\xf3\xb0\x9e\x87'  # md-sword_cross
     'system-config-printer'            $'\xef\x80\xaf'      # fa-print

@@ -32,8 +32,6 @@
 
 packages:
   # authored here
-  ashlaros-arcade:
-    arch: any
   ashlaros-branding:
     arch: any
   ashlaros-installer:

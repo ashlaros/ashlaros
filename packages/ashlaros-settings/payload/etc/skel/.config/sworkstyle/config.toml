@@ -79,7 +79,7 @@
 'teams-for-linux' = '󰊻'
 # The names below were read off real windows - each application launched
 # on a headless sway - not taken from desktop files, which disagree with
-# the window for photocraft, C3, Open RTS, OpenRA and the arcade. None has
+# the window for photocraft, C3, Open RTS and OpenRA. None has
 # an entry upstream, or only under a different case.
 # Chromium on Wayland reports "chromium"; upstream knows only 'Chromium'.
 'chromium' = ''
@@ -112,10 +112,8 @@
 # compiled table has no entry for. The same glyph as that module.
 # md-robot (U+F06A9).
 'herdr-app' = '󰚩'
-# Games. The arcade (ashlaros-arcade) is raylib under XWayland and its
-# class is its window title. All three OpenRA mods share class "OpenRA".
+# Games. All three OpenRA mods share class "OpenRA".
 # Open RTS reports class "g2-client".
-'AshlarOS Arcade' = ''
 'OpenRA' = '󰴺'
 'g2-client' = '󰞇'
 # Settings and hardware tools.

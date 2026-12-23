@@ -14,9 +14,8 @@ work/
 .env.*
 *.env
 .*.swp
-# cargo build trees
+# cargo build tree
 core/target/
-client/target/
 # uv's cache, kept in the checkout by mise.toml so CI caches one directory
 .uv-cache/
 # ruff's cache

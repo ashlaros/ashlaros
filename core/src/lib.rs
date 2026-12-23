@@ -1,7 +1,7 @@
 //! The simulations both games run.
 //!
 //! One crate, compiled twice: `wasm32-unknown-unknown` for the worker's
-//! verifier, and natively for the raylib client. That is what makes "one
+//! verifier, and natively for the tests. That is what makes "one
 //! implementation" true rather than aspirational - the same source, the
 //! same arithmetic, and a test in CI that proves the two targets agree.
 //!
@@ -17,8 +17,8 @@
 //! which is defined identically everywhere.
 
 // no_std on wasm only. The worker's module has no business carrying a
-// standard library to step integers, but the native client links this as
-// an ordinary rlib and the test harness needs std - so the attribute is
+// standard library to step integers, but the
+// tests link this as an ordinary rlib and their harness needs std - so the attribute is
 // scoped to the target that wants it rather than applied absolutely.
 #![cfg_attr(target_arch = "wasm32", no_std)]
 

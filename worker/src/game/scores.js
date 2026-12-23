@@ -202,10 +202,8 @@ export function verify(game, seed, events) {
   const problem = GAMES[name].validate(events);
   if (problem) throw new Error(problem);
 
-  // Scored by the Rust core, not the JS the page plays: the point of one
-  // implementation is that the verifier and the native client cannot
-  // drift apart, and the browser copy is the one that would have to be
-  // trusted otherwise.
+  // Scored by the Rust core, not the JS the page plays: the
+  // browser copy is the one that would have to be trusted otherwise.
   const outcome = replayCore(name, seed, events);
   return { score: outcome.score, lines: outcome.detail };
 }

@@ -1,9 +1,9 @@
 //! The two targets must agree, and this is what proves it.
 //!
-//! The worker runs this crate as `wasm32-unknown-unknown`; the native
-//! client links it directly. A leaderboard where a native player's run
-//! scores differently under the verifier is worse than no leaderboard -
-//! it rejects honest runs and cannot tell them from forged ones.
+//! The worker runs this crate as `wasm32-unknown-unknown`; the
+//! crate's own tests run natively. A verifier that scores a run differently
+//! from the build those tests checked is worse than no leaderboard - it
+//! rejects honest runs and cannot tell them from forged ones.
 //!
 //! This test runs a corpus natively, writes the results next to the
 //! wasm build, and `ci/cross-target.mjs` replays the same corpus through

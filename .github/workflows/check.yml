@@ -29,69 +29,12 @@ jobs:
       - name: build the wasm the worker imports
         run: cargo build --release --manifest-path core/Cargo.toml --target wasm32-unknown-unknown
       - name: the two targets must agree
-        # One implementation compiled twice is only true if it is checked.
-        # A native player whose run scores differently under the verifier
-        # is worse than no leaderboard: it refuses honest runs and cannot
-        # tell them from forged ones.
+        # The simulation's own tests run natively and the verifier runs the
+        # wasm, so what those tests prove holds for the leaderboard only if
+        # the two builds agree.
         run: |
           cargo test --manifest-path core/Cargo.toml
           node ci/cross-target.mjs
-          cp core/target/native-results.txt /tmp/x86_64-results.txt
-      - name: aarch64 must agree with x86_64
-        # The distribution is dual-arch, so "the same everywhere" has to
-        # include the other architecture a player might be running. The
-        # wasm check above says nothing about it: aarch64 is a third code
-        # generator, and the one shipped in the ARM package.
-        #
-        # qemu-user, not qemu-user-static: ubuntu-latest moved to Ubuntu
-        # 26.04 in October 2026, where qemu-user-static is a virtual
-        # package - apt stops at it with exit 100 and installs nothing -
-        # and the emulator is qemu-aarch64 without the -static suffix.
-        # qemu-user ships that name on 24.04 as well, so both lines below
-        # work on either image while the label straddles the two.
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y gcc-aarch64-linux-gnu qemu-user
-          rustup target add aarch64-unknown-linux-gnu
-          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER=aarch64-linux-gnu-gcc \
-            cargo test --release --manifest-path core/Cargo.toml \
-            --target aarch64-unknown-linux-gnu --no-run
-          binary=$(find core/target/aarch64-unknown-linux-gnu/release/deps \
-            -name 'cross_target-*' -type f -executable | head -1)
-          QEMU_LD_PREFIX=/usr/aarch64-linux-gnu qemu-aarch64 "$binary"
-          diff /tmp/x86_64-results.txt core/target/native-results.txt \
-            && echo "aarch64 and x86_64 agree" 
-
-  client:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: raylib
-        # the client links the system library rather than vendoring one,
-        # so the build needs it present - as it is in Arch and ALARM
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y libx11-dev libxrandr-dev libxinerama-dev \
-            libxcursor-dev libxi-dev libgl1-mesa-dev
-      - name: build raylib 6.0
-        run: |
-          curl -sSL https://github.com/raysan5/raylib/archive/refs/tags/6.0.tar.gz | tar xz
-          # shared, as Arch ships it: a static libraylib.a leaves every
-          # X11 symbol for the final link to resolve, which is a problem
-          # the packaged build does not have
-          cmake -S raylib-6.0 -B /tmp/rb -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_EXAMPLES=OFF -DBUILD_SHARED_LIBS=ON \
-            -DCMAKE_INSTALL_PREFIX=/usr/local
-          cmake --build /tmp/rb -j"$(nproc)"
-          sudo cmake --install /tmp/rb
-          sudo ldconfig
-      - name: build the client
-        # /usr/local/lib is not on Ubuntu's default link path, where Arch
-        # would have raylib in /usr/lib and need none of this
-        env:
-          LIBRARY_PATH: /usr/local/lib
-          RAYLIB_INCLUDE_PATH: /usr/local/include
-        run: cargo build --release --manifest-path client/Cargo.toml
 
   shell:
     runs-on: ubuntu-latest

@@ -42,18 +42,6 @@ updates:
     commit-message:
       prefix: build
 
-  - package-ecosystem: cargo
-    directory: /client
-    schedule:
-      interval: weekly
-    ignore:
-      - dependency-name: "*"
-        update-types:
-          - version-update:semver-minor
-          - version-update:semver-patch
-    commit-message:
-      prefix: build
-
   # requirements.txt pins boto3 and PyYAML exactly, so nothing moves here
   # without a commit - which is the point of pinning, and also the reason
   # something has to propose the move.
