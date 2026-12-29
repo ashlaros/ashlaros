@@ -16,7 +16,7 @@ optdepends=('libosinfo: what reads this entry')
 # data/os/ashlaros.download/ashlaros-rolling.xml.in, so this is the one
 # copy and check_iso_osinfo.py is what keeps it matching the medium.
 source=('ashlaros-rolling.xml.in')
-sha256sums=('1e97ea915a1e173ff4ac45209bf2c4291126d496c5883eefbdc04d94d26a4322')
+sha256sums=('2cf8014a7f52ef574c3fe56736ea1baf7ad55dcf941e0b101523dbe255be02f8')
 
 package() {
     # The path is derived from the os id by osinfo_loader_check_id(), which
