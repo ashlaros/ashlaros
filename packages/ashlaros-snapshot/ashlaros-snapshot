@@ -380,6 +380,17 @@ stage_kernels() {
             die "could not write to $esp_dev - is it full?"
             return 1
         }
+        # The logo's kernel (ashlaros-boot-logo) is a second copy of this
+        # one, and left alone it would be the version being rolled back
+        # from. The plain kernel under that name boots, without a logo
+        # until the next kernel upgrade.
+        base=${file##*/vmlinuz-}
+        if [ "$base" != "$file" ] && [ -e "$esp/ashlaros-$base.efi" ]; then
+            cp -- "$file" "$esp/ashlaros-$base.efi.rollback-new" || {
+                die "could not write to $esp_dev - is it full?"
+                return 1
+            }
+        fi
         rm -f -- "$file"
     done
 

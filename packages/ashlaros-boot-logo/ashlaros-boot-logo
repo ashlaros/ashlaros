@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Keep /boot/ashlaros-<kernel>.efi in step with /boot/vmlinuz-<kernel>.
+#
+# It is the same kernel behind systemd's boot stub, which puts the logo on
+# the firmware's framebuffer and then starts the kernel. Nothing runs after
+# that: the kernel leaves the picture alone until something prints, so a
+# passphrase prompt always replaces it. That is what the plymouth splash
+# could not promise (#106).
+#
+# The entry's own initrd and options lines still apply - the stub hands
+# them on - so nothing here knows about encryption or the TPM.
+#
+# Only for entries that name such a file. The installer writes those; a
+# machine without them is left alone.
+#
+# The rule for every failure: an old kernel beside a new initramfs does not
+# boot, so what must never survive is a stale file with an entry using it.
+set -uo pipefail
+
+boot=${ASHLAROS_BOOT:-/boot}
+logo=/usr/share/ashlaros/boot-logo.bmp
+
+kernel=${1:-}
+[[ $kernel == "$boot"/vmlinuz-* && -f $kernel ]] || exit 0
+base=${kernel##*/vmlinuz-}
+out=$boot/ashlaros-$base.efi
+
+mapfile -t entries < <(grep -lsE "^linux[[:space:]]+/ashlaros-$base\.efi[[:space:]]*$" \
+  "$boot"/loader/entries/*.conf)
+((${#entries[@]})) || exit 0
+
+# removed first rather than replaced last: the ESP may not hold both, and
+# from here on a missing file is the safe state, not a stale one
+rm -f -- "$out"
+
+if ukify build --linux "$kernel" --splash "$logo" --output "$out.new" >/dev/null &&
+  [[ -s $out.new ]] && mv -f -- "$out.new" "$out"; then
+  exit 0
+fi
+rm -f -- "$out.new" "$out"
+
+# the plain kernel, which the entry can start directly: no logo
+echo "ashlaros-boot-logo: no logo for $base; its entry starts the kernel directly" >&2
+sed -i -E "s|^(linux[[:space:]]+)/ashlaros-$base\.efi[[:space:]]*$|\1/vmlinuz-$base|" "${entries[@]}"
