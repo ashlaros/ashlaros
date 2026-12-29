@@ -1,0 +1,17 @@
+# remove from airootfs!
+# fontconfig's install script builds the font cache part way through
+# pacstrap, when only the fonts unpacked before it exist. Its own hook then
+# refreshes the cache, but since 2.19 fontconfig honours SOURCE_DATE_EPOCH,
+# which mkarchiso sets: every directory has the same clamped time, so the
+# partial cache passes as current. The medium then knew one font, AshlarOS
+# Symbols, and the installer drew no text. -f rebuilds it regardless.
+[Trigger]
+Type = Path
+Operation = Install
+Operation = Upgrade
+Target = usr/share/fonts/*
+
+[Action]
+Description = Rebuilding the font cache from scratch...
+When = PostTransaction
+Exec = /usr/bin/fc-cache -f
