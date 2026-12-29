@@ -1,8 +1,8 @@
 # Maintainer: KokaKiwi <kokakiwi+aur@kokakiwi.net>
 
 pkgname=dwarfs
-pkgver=0.15.8
-pkgrel=1.1
+pkgver=0.15.10
+pkgrel=1
 pkgdesc="A fast high compression read-only file system"
 url='https://github.com/mhx/dwarfs'
 arch=('x86_64' 'aarch64')
@@ -23,9 +23,9 @@ makedepends=(
 _phmap=2.0.0
 source=("$pkgname-$pkgver.tar.xz::https://github.com/mhx/dwarfs/releases/download/v$pkgver/dwarfs-$pkgver.tar.xz"
         "parallel-hashmap-$_phmap.tar.gz::https://github.com/greg7mdp/parallel-hashmap/archive/v$_phmap.tar.gz")
-sha256sums=('a2382a2d06f4539b1c53b8b4f800776945e2f13f71c0a3226d3bab3e1b25fe04'
+sha256sums=('036109bc210b5afa593a005f798918aacdd412a3d9dbf703bed2e70477454027'
             '4f462f51a3468166ea4cf87c80e001dc1999093264cf55cbda3492ca39a7730b')
-b2sums=('de5151258cf717abb91229b45bb8241718c68f5f9600638b97685a02d25cec0f07d6170fd9682002b446a21bb52118b5fdc4ea32c61a74cf2a5e87483c5f254d'
+b2sums=('470ad25748e559318e1a9fd8e6d3d2e48aa4fc087af385ff21761a6b5853652bf4309b908df75af42511a24a950449024b933bd87dc84a0804b342fc4b2c5981'
         '982297943a7044787b4280cefd62200cfe57dc318b1590cb6bd98a653b6297f9f359428e52b29831a544ba85c6be39d8aded94340df2009975b0926b9bf98754')
 
 build() {
