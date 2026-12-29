@@ -3,7 +3,7 @@
 # Live ISO installer script: set the console up, run the configurator,
 # then hand off to the dashboard.
 #
-# Run inside a terminal window by sway at startup, as the live user; it
+# Run in a terminal window by ashlaros-live-install, as the live user; it
 # re-executes itself as root first, since every step after the forms -
 # partitioning, cryptsetup, pacstrap - needs root, and the configurator
 # writes its JSON to /root where the orchestrator reads it (#101). The live

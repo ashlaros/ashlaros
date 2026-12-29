@@ -56,6 +56,11 @@ LIVE_ONLY_MANIFEST = Path("/usr/share/ashlaros-installer/live-only")
 # medium carries cannot quietly seed them.
 VOLATILE = ("proc", "sys", "dev", "run", "tmp", "mnt")
 
+# The live user's home. The manifest lists the files the profile puts in it,
+# but mkarchiso also fills it from /etc/skel, and those would arrive as a
+# stray home owned by uid 1000 - which is the installed system's first user.
+LIVE_HOME = "home/live"
+
 
 def live_only_paths() -> list[str]:
     """The medium's own configuration, relative to the root.
@@ -87,7 +92,7 @@ def seed_target(ctx: InstallContext) -> bool:
         info("› no live root to copy from; installing the whole set")
         return False
 
-    excludes = [*live_only_paths(), *VOLATILE]
+    excludes = [*live_only_paths(), *VOLATILE, LIVE_HOME]
 
     # rsync rather than cp: it takes an exclude list, preserves hardlinks
     # across the whole tree rather than per-file, and reports what it did.

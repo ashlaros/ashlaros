@@ -1,0 +1,9 @@
+@import "colors.css";
+@import "/usr/share/sway/templates/waybar/style.css";
+
+#custom-install {
+    padding: 0 12px;
+    font-weight: bold;
+    color: @theme_bg_color;
+    background-color: @warning_color;
+}
