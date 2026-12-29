@@ -1,4 +1,7 @@
 [Match]
+# the desktop entry runs NetworkManager instead, see
+# etc/systemd/system/NetworkManager.service.d/live.conf
+KernelCommandLine=ashlaros.installer
 Type=wwan
 
 [Link]

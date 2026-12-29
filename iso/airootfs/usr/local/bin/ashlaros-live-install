@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+#
+# Open the installer in a terminal window: what the bar's button, the
+# launcher entry and the installer-only session all run (#101).
+#
+# One at a time. A second click brings the open window forward instead of
+# starting another installer against the same disk.
+set -uo pipefail
+
+app_id=ashlaros-installer
+
+# The lock is inherited by the terminal, so it is held until that closes.
+exec 9>"${XDG_RUNTIME_DIR:-/tmp}/$app_id.lock"
+if ! flock -n 9; then
+  exec swaymsg "[app_id=$app_id] focus"
+fi
+
+# The keybinding sheet the desktop opens with would lie over the installer.
+pgrep -x eww >/dev/null && eww close help >/dev/null 2>&1
+
+# An empty config, not the desktop's: the installer brings its own colours
+# and is laid out for foot's defaults. A client-server terminal would also
+# let go of the lock.
+exec foot -c /dev/null -a "$app_id" -T "Install AshlarOS" \
+  -e /home/live/.automated_script.sh

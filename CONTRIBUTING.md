@@ -130,11 +130,18 @@ take out.
 Three lists exist, and the boundary between them was decided ad hoc until
 it was written down here.
 
-`iso/packages.x86_64` is the **live** system: the installer plus a rescue
-environment. It deliberately does not carry the desktop — `ashlaros-settings`
-is absent, so the ISO installs sway, foot and firefox and nothing else of
-the configured desktop, because pulling it in twice only makes the image
-bigger.
+`iso/packages.x86_64` is the **live** system: the desktop an install ends
+up with, the installer, and a rescue environment. It carries
+`ashlaros-settings` and the `DESKTOP_PACKAGES` a session needs, so that
+booting the medium shows the real desktop (#101). That is close to free: the
+installer copies the medium's root onto the target, so a package unpacked
+there is one `seed_install_cache.py` drops from the cache. It holds only
+for packages an install wants as well. Anything else on this list is paid
+for in full and lands on every installed system.
+
+Files under `iso/airootfs` are the opposite. They make the medium a live
+medium, and the installer never copies them. So never put a file there at a
+path a package owns: the installed system would be missing it.
 
 What an install asks pacman for comes from three places - the
 configurator's `packages`, `DESKTOP_PACKAGES`, and `base` - and

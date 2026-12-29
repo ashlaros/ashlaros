@@ -269,7 +269,7 @@ render() {
     fi
     # the installer is a window in a sway session now (d71c885), not a VT
     # beside one, so the way to a browser is sway's binding
-    centre "${DIM}Super+b opens a browser, Super+Return a terminal - the install keeps running${RESET}" "$width"
+    centre "${DIM}Super+d opens the launcher, Super+Return a terminal - the install keeps running${RESET}" "$width"
     printf '%s\n' "$CLEAR_LINE"
   })
   printf '%s%s%s%s' "$CURSOR_HOME" "$HIDE_CURSOR" "$frame" "$CLEAR_BELOW" >"$TTY_PATH"

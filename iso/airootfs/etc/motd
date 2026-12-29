@@ -1,12 +1,12 @@
-The AshlarOS installer opens automatically in a window. If you closed it,
-run ~/.automated_script.sh to start it again.
+To install AshlarOS, click "Install AshlarOS" in the bar or run
+ashlaros-live-install.
 
 This session is the live user, with sudo and no password. root has no
 password on the other consoles, for rescue work.
 
-Press Super+Return to open a new terminal, Super+d for the application
-menu, or Super+b for Firefox.
-For Wi-Fi, authenticate to the wireless network using the iwctl utility.
+Press Super+Return to open a new terminal, or Super+d for the application
+menu.
+For Wi-Fi, use the network icon in the bar, or iwctl.
 For mobile broadband (WWAN) modems, connect with the mmcli utility.
 Ethernet, WLAN and WWAN interfaces using DHCP should work automatically.
 

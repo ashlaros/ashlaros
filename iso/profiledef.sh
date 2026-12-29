@@ -33,5 +33,6 @@ file_permissions=(
   # in; the executable bit is ours to keep - sway runs this directly, and a
   # non-executable copy is a silent "permission denied" and no installer
   ["/home/live/.automated_script.sh"]="1000:1000:755"
+  ["/usr/local/bin/ashlaros-live-install"]="0:0:755"
   ["/usr/local/bin/choose-mirror"]="0:0:755"
 )

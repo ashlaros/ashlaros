@@ -1,0 +1,10 @@
+# The live session stays awake, lit and unlocked. An install takes minutes
+# without a key pressed: at the shipped timeouts the screen went dark on it,
+# failure message included, and on battery the machine would have suspended.
+# The lock is off in sway's definitions.d/live.conf as well, for the paths
+# that are not a timeout.
+IDLE_DIM=0
+IDLE_LOCK=0
+IDLE_SCREEN_OFF=0
+IDLE_SUSPEND_BATTERY=0
+IDLE_SUSPEND_AC=0

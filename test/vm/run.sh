@@ -5,6 +5,8 @@
 #   run.sh fetch [version]   download an ISO into the workspace
 #   run.sh install           boot the ISO and drive the installer
 #   run.sh install-start     boot the ISO and stop at the first screen
+#   run.sh live-desktop      boot the ISO's default entry, the desktop, and
+#                            open the installer from its launcher
 #   run.sh collect-timing    per-phase install timings off the live ISO
 #   run.sh wait-installed [s]  wait for the installed system to reach sway
 #   run.sh boot              boot the installed disk
@@ -38,7 +40,7 @@ ensure_image() {
 sync_scripts() {
   mkdir -p "$workspace/out"
   cp "$here/boot.sh" "$here/qmp.py" "$here/install.py" "$here/unlock.py" \
-    "$here/live_session.py" "$here/verbose_boot.py" "$here/collect_timing.py" \
+    "$here/pick_entry.py" "$here/verbose_boot.py" "$here/collect_timing.py" \
     "$workspace/"
 }
 
@@ -46,6 +48,8 @@ start() {
   ensure_image
   sync_scripts
   docker rm -f "$container" >/dev/null 2>&1 || true
+  # pick_entry.py reads the boot menu here, and must not find the last run's
+  rm -f "$workspace/out/serial.log"
   docker run -d --rm --name "$container" --platform linux/amd64 \
     --device /dev/kvm -v "$workspace:/vm" \
     ${TPM:+-e "TPM=$TPM"} ${CDROM:+-e "CDROM=$CDROM"} ${LID:+-e "LID=$LID"} \
@@ -58,6 +62,12 @@ start() {
   # someone reading a CI log will see it.
   sleep 2
   docker logs "$container" 2>&1 | grep -E '^## (KVM|no KVM)' || true
+}
+
+# The medium boots to the desktop unless told otherwise (#101). Every run
+# that is about the installer takes the entry that goes straight to it.
+pick_installer_entry() {
+  docker exec "$container" python3 /vm/pick_entry.py "Install AshlarOS" | sed 's/^/   /'
 }
 
 # The ISO takes several minutes to reach the installer under TCG, and a
@@ -174,7 +184,7 @@ dark = sum(1 for p in pixels if max(p) < 24)
 # a console is nearly all black; a wallpaper is nearly none of it
 sys.exit(0 if pixels and dark < len(pixels) * 0.5 else 1)
 " 2>/dev/null; then
-      echo "## the installed system reached the desktop"
+      echo "## the desktop is up"
       return 0
     fi
   done
@@ -230,6 +240,7 @@ install)
   rm -f "$workspace/target.qcow2" "$workspace/ovmf_vars.fd" \
     "$workspace/qmp.sock" "$workspace"/out/*.ppm "$workspace"/out/*.png
   start
+  pick_installer_entry
   wait_for_installer 900
   # detached, so the interactive caller gets control back to take
   # screenshots while it runs - but tee'd to a file, or the driver's own
@@ -247,6 +258,7 @@ install-start)
   rm -f "$workspace/target.qcow2" "$workspace/ovmf_vars.fd" \
     "$workspace/qmp.sock" "$workspace"/out/*.ppm "$workspace"/out/*.png
   start
+  pick_installer_entry
   wait_for_installer "${2:-900}"
   ;;
 # The installer reboots into what it wrote, so the same VM comes back on
@@ -284,13 +296,35 @@ verbose-boot)
   echo "## serial log from the verbose boot"
   docker exec "$container" sh -c 'cat /vm/out/serial.log' | sed 's/^/   /'
   ;;
-# The live session lives on tty2 and the installer keeps tty1 (#83).
-# Needs a VM already sitting on the installer, so it follows install-start.
-live-session)
-  docker exec "$container" python3 /vm/live_session.py | sed 's/^/   /'
-  for shot in live-tty1-before live-tty2-session live-tty1-after; do
-    png "$shot"
-  done
+# What someone trying the distribution gets: the default entry, untouched,
+# has to reach the desktop, and the installer has to open from there. No
+# `install` run would notice either breaking, since those skip the desktop.
+live-desktop)
+  rm -f "$workspace/target.qcow2" "$workspace/ovmf_vars.fd" \
+    "$workspace/qmp.sock"
+  start
+  wait_for_desktop "${2:-600}"
+  # the wallpaper is up before the bar and the launcher's config are
+  sleep 20
+  docker exec "$container" python3 /vm/qmp.py '' live-desktop 1 >/dev/null
+  png live-desktop
+  # by name, through the launcher everyone has
+  docker exec "$container" python3 -c "
+import sys, time
+sys.path.insert(0, '/vm')
+from qmp import Qmp
+q = Qmp()
+q.key('meta_l-d')
+time.sleep(3)
+q.type('install ashlar')
+time.sleep(2)
+q.shot('live-launcher')
+q.key('ret')
+"
+  png live-launcher
+  wait_for_installer 180
+  docker exec "$container" python3 /vm/qmp.py '' live-installer 1 >/dev/null
+  png live-installer
   ;;
 shot)
   docker exec "$container" python3 /vm/qmp.py '' "$2" 1 >/dev/null

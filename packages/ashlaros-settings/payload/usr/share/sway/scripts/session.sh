@@ -29,6 +29,15 @@ systemctl --user reset-failed
 
 systemctl --user start sway-session.target
 
+# On a first login the target has nothing to pull in yet: autostart enables
+# the units beside this script, and the ones with Requisite= on the target
+# are refused while it is still down - no polkit agent and no automount until
+# the next login, which on the live medium never comes. A refused unit was
+# enabled before it was refused, so by now its link is there to start it by.
+for unit in "${XDG_CONFIG_HOME:-$HOME/.config}"/systemd/user/sway-session.target.wants/*; do
+	[ -L "$unit" ] && systemctl --user start --no-block "${unit##*/}"
+done
+
 # `subscribe` returns when sway sends its shutdown event, which it does on
 # `swaymsg exit` before tearing down. If sway dies without one, the IPC
 # connection closing ends the subscribe just the same.

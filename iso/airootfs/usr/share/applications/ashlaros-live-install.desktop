@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Install AshlarOS
+Comment=Put AshlarOS on this machine
+Keywords=installer;setup;disk;
+Exec=/usr/local/bin/ashlaros-live-install
+Icon=system-software-install
+Terminal=false
+Categories=System;

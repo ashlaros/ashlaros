@@ -44,6 +44,21 @@ focused_screen() {
 	printf '%s' "${screen:-0}"
 }
 
+# One daemon, answering, before anything is opened. `eww open` starts its
+# own when it reaches none, and returns before that one listens. From a cold
+# disk that took four seconds, so the next open started a second daemon -
+# and only one of them owns the socket: the sheet belonged to the other, and
+# nothing could close it, Super+? included.
+start_daemon() {
+	eww ping >/dev/null 2>&1 && return
+	eww daemon >/dev/null 2>&1 || true
+	i=0
+	while [ "$i" -lt 150 ] && ! eww ping >/dev/null 2>&1; do
+		sleep 0.2
+		i=$((i + 1))
+	done
+}
+
 # A help-keys for every active output, and none past them. eww closes and
 # recreates a window that is already open - which restarts the watcher
 # once no other instance reads it, and would lose a held modifier on every
@@ -90,9 +105,9 @@ case "${1:-}" in
 	keys_windows reopen
 	;;
 *)
-	# Session start, and every reload. eww starts its own daemon on
-	# `open`, so there is no separate daemon line. The sheet, like the
-	# held keys, is opened only when it is not already.
+	# Session start, and every reload. The sheet, like the held keys, is
+	# opened only when it is not already.
+	start_daemon
 	keys_windows
 	[ -f "$LOCKFILE" ] && exit 0
 	case "$(eww active-windows 2>/dev/null)" in

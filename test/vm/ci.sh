@@ -7,7 +7,8 @@
 # that drove the installer differently from the way a person does would
 # stop being evidence about the thing people run.
 #
-#   ci.sh boot    <iso>   the ISO reaches the installer's first screen
+#   ci.sh boot    <iso>   the ISO reaches the installer's first screen, and
+#                         the live desktop, which can open it too
 #   ci.sh install <iso>   ... and installing it produces a system that boots
 #
 # Screenshots and the serial log land in $WORKSPACE/out for upload, whether
@@ -60,10 +61,12 @@ boot)
   "$here/run.sh" shot ci-installer >/dev/null
   echo "== the ISO reaches the installer"
 
-  # The live session is on tty2 and must not disturb the installer on
-  # tty1 (#83). Checked here rather than in the install job because it
+  # And the entry everybody else boots: the desktop, with the installer
+  # opened from it (#101). Here rather than in the install job because it
   # needs nothing more than a booted ISO, and this job is the fast one.
-  "$here/run.sh" live-session
+  "$here/run.sh" stop >/dev/null 2>&1 || true
+  RES=1920x1080 SECONDS_TO_RUN=1800 "$here/run.sh" live-desktop
+  echo "== the live desktop comes up and opens the installer"
   ;;
 install)
   # Measured on the last green run rather than guessed: the install itself

@@ -261,7 +261,8 @@ xkb_layouts() {
 
 # The X11 keymap as localectl has it. Layout and Variant are comma lists
 # in step with each other; the first layout is the one a session starts in.
-x11_field() { localectl status | sed -n "s/^ *X11 $1: *//p" | head -1; }
+# "(unset)" is localectl for nothing configured, not a value to write back
+x11_field() { localectl status | sed -n "s/^ *X11 $1: *//p" | grep -vxF '(unset)' | head -1; }
 
 # The key that switches layouts is an xkb option like any other: grp:
 # picks the key, grp_led: the light that shows you are off the first one.

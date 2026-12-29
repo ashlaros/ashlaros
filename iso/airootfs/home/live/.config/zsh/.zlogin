@@ -1,10 +1,12 @@
+# In .config/zsh, not ~: /etc/skel's .zshenv points ZDOTDIR here.
+
 # fix for screen readers
 if grep -Fqa 'accessibility=' /proc/cmdline &> /dev/null; then
     setopt SINGLE_LINE_ZLE
 fi
 
-# The live session is a sway desktop on tty1, which runs the installer in a
-# terminal window so other tools (like a browser) are available alongside it.
+# The live session on tty1: the shipped desktop, or only the installer when
+# the boot entry asked for that (#101).
 #
 # As the live user, not root (#101). A getty login gets a user session from
 # logind, so XDG_RUNTIME_DIR is already /run/user/1000 and owned by us; the
@@ -18,4 +20,10 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
     chmod 700 "$XDG_RUNTIME_DIR"
 }
 
-exec sway -c /etc/sway/config >"$HOME/.live-session.log" 2>&1
+if grep -qw 'ashlaros\.installer' /proc/cmdline; then
+    exec sway -c /etc/ashlaros-live/installer.conf >"$HOME/.live-session.log" 2>&1
+fi
+
+# The way greetd starts it on an installed system: a login shell, for the
+# environment in ~/.profile.
+exec sh -lc sway >"$HOME/.live-session.log" 2>&1

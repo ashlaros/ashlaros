@@ -1,0 +1,16 @@
+// The shipped bar plus one button that opens the installer (#101). What is
+// set here wins over the include, so modules-left repeats the shipped list.
+{
+    "include": ["/usr/share/sway/templates/waybar/config.jsonc"],
+    "modules-left": [
+        "custom/menu",
+        "custom/install",
+        "sway/workspaces",
+        "custom/scratchpad"
+    ],
+    "custom/install": {
+        "format": "󰇚  Install AshlarOS",
+        "tooltip-format": "Put AshlarOS on this machine",
+        "on-click": "swaymsg exec /usr/local/bin/ashlaros-live-install"
+    }
+}

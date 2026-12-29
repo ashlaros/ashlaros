@@ -1,7 +1,13 @@
-# The live system. It is the installer plus enough of a rescue environment
-# to fix a machine that will not boot, not a full desktop: the desktop is
-# what gets installed, and pulling it in twice would only make the ISO
-# bigger and the boot slower.
+# The live system: the desktop an install ends up with, to try before
+# installing it (#101), the installer, and enough of a rescue environment
+# to fix a machine that will not boot.
+#
+# The desktop costs the image next to nothing. The installer copies the
+# medium's root onto the target, so a package listed here is one
+# seed_install_cache.py no longer stages as a tarball: measured when it was
+# added, 274 MiB more unpacked and 274 MiB less in the cache. That only
+# holds for packages an install wants too - anything else here is paid for
+# in full, and ends up on every installed system.
 
 # base
 base
@@ -62,24 +68,35 @@ tpm2-tools
 tpm2-tss
 chwd
 
-# the live session: sway on tty1, logged in as the live user, running the
-# installer in a window (#83, #101). The wlroots and
-# mesa stack behind sway was already on the medium for these four, so the
-# ones below cost single-digit MiB on top of it.
+# the live session: the shipped desktop, logged in as the live user on tty1.
+# ashlaros-settings brings sway, the bar and everything its config names;
+# the rest are the DESKTOP_PACKAGES a session needs to be the same one.
+# greetd is not here, the medium logs in through getty.
+ashlaros-settings
 sway
 foot
 foot-terminfo
-firefox
-# sway's default config names wmenu-run as $menu and brightnessctl as an
-# optional dependency for its brightness keys
-wmenu
+zen-browser-bin
 brightnessctl
-# copy and paste between the browser and the installer's questions, which
-# is most of why someone switches to this VT
 wl-clipboard
-# firefox still has X11-only dialogues; without xwayland they open onto
-# nothing
 xorg-xwayland
+pipewire
+# named, not left to a dependency: beside pulsemixer pacman would pick
+# pulse-native-provider, which no install asks for
+pipewire-pulse
+wireplumber
+qt5-wayland
+qt6-wayland
+gnome-keyring
+polkit-gnome
+xdg-desktop-portal-gtk
+xdg-desktop-portal-wlr
+xdg-user-dirs
+pcmanfm-qt
+gvfs
+gvfs-mtp
+gvfs-smb
+gvfs-nfs
 
 # filesystems the installer can create or repair
 btrfs-progs
