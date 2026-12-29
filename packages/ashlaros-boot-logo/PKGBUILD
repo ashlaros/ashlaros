@@ -1,0 +1,30 @@
+# Maintainer: AshlarOS <build@ashlaros.download>
+
+pkgname=ashlaros-boot-logo
+pkgver=20261229
+pkgrel=1
+pkgdesc="The AshlarOS mark on screen while the machine boots"
+arch=('any')
+url="https://github.com/ashlaros/ashlaros"
+license=('GPL-3.0-or-later')
+depends=('bash' 'mkinitcpio' 'systemd-ukify')
+makedepends=('python')
+install=ashlaros-boot-logo.install
+source=('ashlaros-boot-logo')
+sha256sums=('300b76a81e26d3d904ba84e2d5945c27e928eeec5fce8be2581d858346d1c47f')
+
+# the logo is drawn from branding/; see ashlaros-branding for why this is
+# named here
+_source_trees=(branding)
+
+build() {
+  local branding="${startdir}/../../branding"
+  python3 "${branding}/build-boot-logo" "${branding}/logo.svg" boot-logo.bmp
+}
+
+package() {
+  install -Dm644 boot-logo.bmp "${pkgdir}/usr/share/ashlaros/boot-logo.bmp"
+  # run by mkinitcpio after every image it writes, which is every time the
+  # kernel in /boot changes
+  install -Dm755 ashlaros-boot-logo "${pkgdir}/usr/lib/initcpio/post/ashlaros-boot-logo"
+}

@@ -1,0 +1,59 @@
+#!/usr/bin/env python3
+"""Draw logo.svg as the BMP the boot logo is embedded as.
+
+systemd's boot stub reads uncompressed BMP and nothing else, and centres it
+on black. So the field behind the stones is black here rather than the
+logo's own near-black, which would show as a square.
+
+The stones are read from logo.svg rather than restated, so this moves with
+the logo. They are axis-aligned rects on whole units, which is why no SVG
+renderer is needed.
+
+usage: build-boot-logo LOGO.svg OUT.bmp
+"""
+
+import struct
+import sys
+import xml.etree.ElementTree as ET
+
+# pixels per SVG unit: the mark comes out 240 wide, a fifth of a 1280 screen
+SCALE = 6
+
+
+def colour(value):
+    digits = value.lstrip("#")
+    if len(digits) == 3:
+        digits = "".join(d * 2 for d in digits)
+    red, green, blue = bytes.fromhex(digits)
+    return bytes((blue, green, red))
+
+
+def main():
+    source, out = sys.argv[1:]
+    root = ET.parse(source).getroot()
+    width, height = (int(float(n)) * SCALE for n in root.get("viewBox").split()[2:])
+    # BMP rows are padded to four bytes
+    stride = (width * 3 + 3) & ~3
+    pixels = bytearray(stride * height)
+
+    stones = 0
+    for rect in root.iter("{http://www.w3.org/2000/svg}rect"):
+        if "x" not in rect.attrib:  # the full-size field has no position
+            continue
+        x, y, w, h = (round(float(rect.get(k)) * SCALE) for k in ("x", "y", "width", "height"))
+        for row in range(y, y + h):
+            # bottom row first
+            start = (height - 1 - row) * stride + x * 3
+            pixels[start : start + w * 3] = colour(rect.get("fill")) * w
+        stones += 1
+    if not stones:
+        raise SystemExit(f"build-boot-logo: no stones in {source}")
+
+    header = struct.pack("<2sIHHI", b"BM", 54 + len(pixels), 0, 0, 54)
+    info = struct.pack("<IiiHHIIiiII", 40, width, height, 1, 24, 0, len(pixels), 2835, 2835, 0, 0)
+    with open(out, "wb") as handle:
+        handle.write(header + info + pixels)
+
+
+if __name__ == "__main__":
+    main()

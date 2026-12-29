@@ -96,6 +96,8 @@ ASHLAROS_MIRRORLIST = "Server = https://ashlaros.download/packages/$arch\n"
 # desktop the ISO promises.
 DESKTOP_PACKAGES = [
     "ashlaros-branding",
+    # refreshes what add_boot_logo's entries start, on every kernel upgrade
+    "ashlaros-boot-logo",
     # The browser. zen-browser-bin comes from CachyOS, which carries it, so
     # there is nothing of ours to build for it.
     "zen-browser-bin",
@@ -1038,6 +1040,46 @@ def add_verbose_entry(ctx: InstallContext) -> None:
     info("› boot entries: a verbose one beside each, for a boot that fails")
 
 
+def add_boot_logo(ctx: InstallContext) -> None:
+    """Point the ordinary entries at the kernel that shows the logo first.
+
+    ashlaros-boot-logo's mkinitcpio hook writes that kernel, for exactly the
+    entries that name it, so this has to run before the last mkinitcpio.
+
+    `quiet` because the first line printed replaces the logo. The verbose
+    entry keeps the plain kernel as well as its messages, so there is
+    always one entry that depends on none of this.
+    """
+    for entry in sorted((ctx.target / "boot/loader/entries").glob("*.conf")):
+        if entry.stem.endswith("-verbose"):
+            continue
+        rewritten = []
+        for old in entry.read_text().splitlines():
+            line, words = old, old.split()
+            if words[:1] == ["linux"] and words[1].startswith("/vmlinuz-"):
+                line = f"linux /ashlaros-{words[1].removeprefix('/vmlinuz-')}.efi"
+            elif words[:1] == ["options"] and "quiet" not in words:
+                line = f"{line} quiet"
+            rewritten.append(line)
+        entry.write_text("\n".join(rewritten) + "\n")
+
+
+def drop_missing_boot_logo(ctx: InstallContext) -> None:
+    """Send any entry whose logo kernel was not written back to the plain one."""
+    boot = ctx.target / "boot"
+    for entry in sorted((boot / "loader/entries").glob("*.conf")):
+        rewritten = []
+        for old in entry.read_text().splitlines():
+            line, words = old, old.split()
+            if words[:1] == ["linux"] and words[1].startswith("/ashlaros-"):
+                if not (boot / words[1].lstrip("/")).is_file():
+                    base = words[1].removeprefix("/ashlaros-").removesuffix(".efi")
+                    line = f"linux /vmlinuz-{base}"
+                    error(f"no boot logo for {base}; it starts the plain kernel")
+            rewritten.append(line)
+        entry.write_text("\n".join(rewritten) + "\n")
+
+
 def drop_autodetect(ctx: InstallContext) -> bool:
     """Remove the autodetect hook, whatever else the install did.
 
@@ -1096,11 +1138,15 @@ def configure_boot_initramfs(ctx: InstallContext) -> None:
     # so a boot that dies after the menu says so somewhere (#86).
     add_verbose_entry(ctx)
 
+    # After the copy above, which has to keep the plain kernel.
+    add_boot_logo(ctx)
+
     # Unconditional: the hook edits above may be no-ops on a re-run, but
     # the initramfs still has to be rebuilt for the target's own hardware,
     # and mkinitcpio is the only thing that does it.
     run_command(["arch-chroot", str(ctx.target), "mkinitcpio", "-P"])
     info("› initramfs: built for this machine")
+    drop_missing_boot_logo(ctx)
 
 
 def configure_login(ctx: InstallContext) -> None:
