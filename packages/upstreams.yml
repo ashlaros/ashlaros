@@ -108,10 +108,10 @@ packages:
     upstream: https://aur.archlinux.org/linux-enable-ir-emitter.git
     # Turns on the infrared emitter many laptops leave off, which is why
     # face unlock sees only darkness; Settings -> Face unlock runs its
-    # configure and enables its unit. Carries one local edit: 6.1.2 asks
-    # meson for opencv4 and Arch ships opencv 5 as opencv5.pc, so prepare()
-    # renames the lookup - the APIs it uses are unchanged in 5. Expect a
-    # conflict there when upstream moves to 7.x, which drops meson.
+    # configure and has PAM run it before howdy. The PKGBUILD is upstream's
+    # unedited; the .install is ours, because upstream's v7 one has broken
+    # quoting and leaves the v6 unit enabled. This tracks PKGBUILDs only, so
+    # a change to upstream's .install is not reported.
     # x86_64 only, like howdy-next it exists for.
     arch: x86_64
   ddcci-driver-linux-dkms:

@@ -1930,6 +1930,13 @@ tailscale_entry() {
 readonly FACE_LINE="auth       sufficient   pam_howdy.so workaround=native"
 readonly FACE_SUDO=/etc/pam.d/sudo
 readonly FACE_COMPARE=/usr/lib/howdy/howdy-compare
+# linux-enable-ir-emitter 7 has no unit: whoever wants the emitter on runs
+# it first. optional, so a missing binary or an unplugged camera changes
+# nothing about who gets in. Under PAM it reads the configuration of the
+# user being authenticated, which is why configure must not run as root.
+readonly EMITTER_LINE="auth       optional     pam_exec.so quiet /usr/bin/linux-enable-ir-emitter run"
+readonly EMITTER_CONF=$HOME/.config/linux-enable-ir-emitter.toml
+readonly EMITTER_V6=/etc/linux-enable-ir-emitter
 
 face_enabled() {
   grep -q "^auth .*pam_howdy.so" "$FACE_SUDO" 2>/dev/null
@@ -2014,6 +2021,7 @@ face_pick_camera() {
 face_verify() {
   say "Look at the camera."
   echo
+  emitter_on
   sudo "$FACE_COMPARE" "$ME"
   local status=$?
   echo
@@ -2038,6 +2046,35 @@ face_verify() {
   return "$status"
 }
 
+emitter_ready() {
+  command -v linux-enable-ir-emitter >/dev/null && [[ -s $EMITTER_CONF ]]
+}
+
+# A v6 configuration v7 does not read, and nothing of v7's yet. The .ini
+# files are v6's record of initial values, not a configuration.
+emitter_needs_migration() {
+  command -v linux-enable-ir-emitter >/dev/null && [[ ! -s $EMITTER_CONF ]] &&
+    [[ -n $(find "$EMITTER_V6" -maxdepth 1 -type f ! -name '*.ini' 2>/dev/null) ]]
+}
+
+# The emitter resets to off on boot and resume, so everything here that
+# looks through the camera turns it on first, as the PAM line does.
+emitter_on() {
+  emitter_ready || return 0
+  linux-enable-ir-emitter run >/dev/null 2>&1 || warn "! the infrared emitter could not be switched on"
+}
+
+# Its line directly before howdy's. Only where howdy is used, and once.
+emitter_enable_pam() {
+  emitter_ready && face_enabled || return 0
+  root_run sed -i -e "/pam_exec.so.*linux-enable-ir-emitter/d" \
+    -e "/^auth[[:space:]].*pam_howdy.so/i $EMITTER_LINE" "$FACE_SUDO"
+}
+
+face_disable_pam() {
+  root_run sed -i -e "/pam_howdy.so/d" -e "/pam_exec.so.*linux-enable-ir-emitter/d" "$FACE_SUDO"
+}
+
 # Where the line goes: directly before the password, so after anything
 # placed ahead of it. chwd puts pam_fprintd first on machines with a
 # reader, and a face line above that would hold sudo in a face scan
@@ -2049,7 +2086,7 @@ face_enable_pam() {
     -e "0,/^auth[[:space:]]\+include[[:space:]]\+system-auth/s//$FACE_LINE\n&/" \
     "$FACE_SUDO" || return 1
   # a sudo stack without that include is not one this knows how to edit
-  face_enabled && return 0
+  face_enabled && { emitter_enable_pam; return 0; }
   oops "$FACE_SUDO has no 'auth include system-auth' line; nothing was changed."
   return 1
 }
@@ -2110,6 +2147,7 @@ face_entry() {
         face_enabled || entries+=("Use it for sudo")
       fi
       entries+=("Show the camera preview")
+      emitter_needs_migration && entries+=("Carry over the infrared emitter setup")
       command -v linux-enable-ir-emitter >/dev/null && entries+=("Set up the infrared emitter")
     fi
     if face_enabled; then
@@ -2136,6 +2174,7 @@ face_entry() {
         echo
         # On the terminal, not through root_run: add reports progress as it
         # scans, and captured output would only show once it had finished.
+        emitter_on
         sudo howdy -U "$ME" add
         pause
         ;;
@@ -2150,6 +2189,7 @@ face_entry() {
         # face is found, which is what to look at when recognition fails.
         say "A preview window opens. Close it to come back here."
         echo
+        emitter_on
         sudo howdy -U "$ME" test
         pause
         ;;
@@ -2157,30 +2197,40 @@ face_entry() {
         screen "Face unlock"
         # An emitter many laptops leave off is the usual reason recognition
         # sees only darkness. configure finds the UVC control that turns it
-        # on by trying candidates and asking, in a window, whether the
-        # emitter lit - so it runs on the terminal, and must not be cut
-        # short: upstream warns an interrupted search can leave the camera
-        # in a bad state.
+        # on by trying candidates and asking whether the emitter lit - so it
+        # runs on the terminal, and must not be cut short: upstream warns an
+        # interrupted search can leave the camera in a bad state.
         say "Sit close to the camera, in a well lit room."
-        say "A window opens and asks whether the infrared emitter flashed:"
-        say "answer with Y or N inside that window. This can take minutes;"
-        say "do not interrupt it."
+        say "Choose \"IR Enabler\", then Continue. It shows the camera and asks"
+        say "whether the infrared emitter flashed: answer with Y or N. This"
+        say "can take minutes; do not interrupt it."
+        say "The infrared camera is preselected. Howdy uses: ${camera##*/}"
         echo
         gum confirm --affirmative "Start" --negative "Cancel" "Search for the emitter now?" || continue
         echo
-        # the IR camera howdy uses, so the search does not guess a camera
-        local dev=$camera
-        if sudo linux-enable-ir-emitter --device "$dev" configure; then
+        # not sudo: the result is saved in this user's home, where the PAM
+        # line looks for it
+        if linux-enable-ir-emitter configure && emitter_ready; then
           echo
-          # run turns the emitter on; the shipped unit does it at boot and
-          # after every resume, which is when an emitter resets to off
-          root_run systemctl enable --now linux-enable-ir-emitter.service &&
-            say "Enabled at boot and after resume. Now try \"Test recognition\"."
+          emitter_enable_pam &&
+            say "Saved. It is switched on for each face check. Now try \"Test recognition\"."
         else
           echo
-          oops "The search did not find the emitter."
+          oops "No emitter was set up."
           say "Upstream's next steps are a shutdown (not a reboot) and a"
-          say "retry, then --manual; see /usr/share/doc/linux-enable-ir-emitter."
+          say "retry, then \"Manual validation\" in its search settings."
+        fi
+        pause
+        ;;
+      "Carry over the infrared emitter setup")
+        screen "Face unlock"
+        # not sudo, for the same reason; v6's files are only read
+        if linux-enable-ir-emitter migrate && emitter_ready; then
+          echo
+          emitter_enable_pam && say "Carried over. Now try \"Test recognition\"."
+        else
+          echo
+          oops "Nothing was carried over. \"Set up the infrared emitter\" starts afresh."
         fi
         pause
         ;;
@@ -2190,7 +2240,7 @@ face_entry() {
         root_run howdy -y -U "$ME" clear
         # PAM asking for a face that no longer exists is a delay before
         # every password and nothing else.
-        face_enabled && root_run sed -i "/pam_howdy.so/d" "$FACE_SUDO"
+        face_enabled && face_disable_pam
         pause
         ;;
       "Use it for sudo")
@@ -2227,7 +2277,7 @@ face_entry() {
         pause
         ;;
       "Stop using it for sudo")
-        root_run sed -i "/pam_howdy.so/d" "$FACE_SUDO" || continue
+        face_disable_pam || continue
         say "Disabled. sudo is back to password only."
         pause
         ;;

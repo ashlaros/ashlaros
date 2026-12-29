@@ -1,9 +1,23 @@
+# Ours, not the AUR's: upstream's v7 script has unterminated quotes, so its
+# migration message prints garbled.
+
 post_install() {
-  echo ""
-  echo "You can optionally enable the systemd service with:"
-  echo "# systemctl enable linux-enable-ir-emitter --now"
-  echo ""
-  echo "This service automatically executes linux-enable-ir-emitter run"
-  echo "when system is boot, or after waking up from a suspension or hibernation"
-  echo ""
+  echo "  Set it up in Settings -> Face unlock, or with:"
+  echo "    linux-enable-ir-emitter configure"
+}
+
+# v6 applied its configuration from a unit at boot. v7 ships no unit, so
+# the enablement has to go while the unit file still exists, or it is left
+# behind as a dangling link.
+pre_upgrade() {
+  (($(vercmp "$2" 7) < 0)) || return 0
+  systemctl disable --now linux-enable-ir-emitter.service >/dev/null 2>&1 || true
+}
+
+post_upgrade() {
+  (($(vercmp "$2" 7) < 0)) || return 0
+  echo "  v7 does not read the v6 configuration, and the infrared emitter"
+  echo "  stays off until it is carried over. Each user does that once, in"
+  echo "  Settings -> Face unlock, or with (not as root):"
+  echo "    linux-enable-ir-emitter migrate"
 }

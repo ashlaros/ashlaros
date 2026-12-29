@@ -231,8 +231,8 @@ machine with a camera, Settings → **Face unlock** chooses the camera
 recognition, and can turn it on for `sudo`. It can also be paused
 without losing the enrolled face. Many laptops leave the infrared emitter
 off, and the camera then sees only darkness: with `linux-enable-ir-emitter`
-installed, the same entry finds the emitter and switches it on at boot and
-after resume.
+installed, the same entry finds the emitter, and it is switched on each time
+a face is checked.
 
 **It is weaker than a password**, and upstream says so first: a similar
 face or a photo may work. This is 2D infrared matching, not Windows Hello.
