@@ -109,6 +109,9 @@
 'c3-desktop' = ''
 # herdr-app, the herdr GUI client. md-robot (U+F06A9).
 'herdr-app' = '󰚩'
+# Orca, the agent IDE, reports app_id "orca-ide" (its desktop file's
+# StartupWMClass); upstream has no entry. md-fish (U+F023A).
+'orca-ide' = '󰈺'
 # Games. All three OpenRA mods share class "OpenRA".
 # Open RTS reports class "g2-client".
 'OpenRA' = '󰴺'
