@@ -4,7 +4,9 @@
 # one of those (grp:caps_toggle and friends), so a second layout without
 # its options would be one nothing can switch to.
 status=$(localectl status)
-x11() { printf '%s\n' "$status" | sed -n "s/^ *X11 $1: *//p"; }
+# localectl says "(unset)" where nothing is configured. Taken for a layout,
+# that is a keymap sway cannot compile and a session with no keyboard.
+x11() { printf '%s\n' "$status" | sed -n "s/^ *X11 $1: *//p" | grep -vxF '(unset)'; }
 layout=$(x11 Layout)
 [ -n "$layout" ] || exit 0
 

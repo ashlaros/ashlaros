@@ -12,7 +12,9 @@
 # another layout. A layout pinned in config.d still wins over these.
 if [ -z "${XKB_DEFAULT_LAYOUT:-}" ] && command -v localectl >/dev/null 2>&1; then
     status=$(localectl status 2>/dev/null)
-    x11() { printf '%s\n' "$status" | sed -n "s/^ *X11 $1: *//p"; }
+    # "(unset)" is localectl for nothing configured, not a layout: exported,
+    # it is a keymap that does not compile and a sway with no keyboard
+    x11() { printf '%s\n' "$status" | sed -n "s/^ *X11 $1: *//p" | grep -vxF '(unset)'; }
     layout=$(x11 Layout)
     if [ -n "$layout" ]; then
         export XKB_DEFAULT_LAYOUT="$layout"
