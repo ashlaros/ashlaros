@@ -2,10 +2,9 @@
 
 # Its own package, not part of ashlaros-settings, for one reason: the
 # `rollback` subcommand is a RESCUE-MEDIA procedure and must exist on the
-# rescue media. The ISO deliberately leaves ashlaros-settings out - the
-# live system is the installer plus a rescue environment, not a desktop -
-# so a rollback command shipped inside it was a command that could not be
-# run where it is needed. Found by booting the ISO against a real
+# rescue media, whatever desktop that carries. It carried none until #101,
+# so a rollback command shipped inside ashlaros-settings was one that could
+# not be run where it is needed. Found by booting the ISO against a real
 # installed disk: `zsh: command not found: ashlaros-snapshot`.
 #
 # Nothing here is desktop-specific. `rollback` deliberately does not use
@@ -19,12 +18,12 @@ url="https://github.com/ashlaros/ashlaros"
 license=('GPL-3.0-or-later')
 # btrfs-progs for rollback, util-linux for findmnt. snapper is an
 # optdepend rather than a dependency: create/list need it, rollback does
-# not, and the ISO carries no snapper.
+# not, and the ISO's package list names no snapper.
 depends=('btrfs-progs' 'util-linux')
 optdepends=('snapper: taking and listing snapshots on an installed system'
             'arch-install-scripts: rebuilding the initramfs during a rollback')
 source=("ashlaros-snapshot")
-b2sums=('9ef5834205a6731900ee34e3c94c21391e0972e12b48146b39853d8d88a72cef15c140922e6675bca491e41db12a0d04bffe7093f7abe08722bc3906d361c127')
+b2sums=('e8c4dd341035c270c2cdd2156098307c1226f635d746ddef9de54f7f5f96ec62e7cf5798dabcc9a0097e6a1cb0d389a8a17ef58693cb13a07e7b166762c154f6')
 
 package() {
     install -Dm755 "$srcdir/ashlaros-snapshot" "$pkgdir/usr/bin/ashlaros-snapshot"

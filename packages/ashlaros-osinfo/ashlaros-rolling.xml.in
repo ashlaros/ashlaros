@@ -52,10 +52,8 @@
     </recommended>
   </resources>
 
-  <media arch="x86_64">
+  <media arch="x86_64" live="true">
     <url>https://ashlaros.download/iso/latest/ashlaros.iso</url>
-    <!-- no live="true": the medium is installer-only, and the flag drives
-         CD ejection after install -->
     <iso>
       <!-- the date rolls every build, so the month is matched as digits -->
       <volume-id>ASHLAROS_\d{6}</volume-id>
