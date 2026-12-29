@@ -7,6 +7,9 @@ on:
       - packages/**
       - branding/**
       - installer/**
+      # ashlaros-installer is built from this too, and build-iso refuses an ISO
+      # whose installer package is older than the tree
+      - iso/airootfs/**
       - scripts/**
       - .github/scripts/**
       - .github/workflows/build-packages.yml
