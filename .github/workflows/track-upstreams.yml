@@ -79,7 +79,19 @@ jobs:
               existing=$(gh issue list --search "in:title track upstream: $name" \
                 --state open --json number --jq '.[0].number // empty')
               if [ -n "$existing" ]; then
-                gh issue comment "$existing" --body-file "$report"
+                # Only when upstream moved again. The conflict stays until
+                # someone resolves it, and this runs daily: repeating the
+                # same report put 43 identical comments on one issue.
+                # Compared with the newest report, which is the issue body
+                # until there is a comment of ours after it.
+                last=$(gh issue view "$existing" --json body,comments --jq \
+                  '[.body, (.comments[] | select(.author.login == "github-actions") | .body)] | last' |
+                  tr -d '\r')
+                if [ "$last" = "$(tr -d '\r' < "$report")" ]; then
+                  echo "$name: #$existing already has this report"
+                else
+                  gh issue comment "$existing" --body-file "$report"
+                fi
               else
                 gh issue create --title "track upstream: $name needs a human" \
                   --body-file "$report"
